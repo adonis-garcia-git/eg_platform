@@ -1,0 +1,142 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* NYU Brand Colors */
+  --color-nyu-violet: #57068C;
+  --color-nyu-violet-light: #EEE6F3;
+  --color-nyu-violet-dark: #3D0463;
+  --color-nyu-teal: #00B8A2;
+  --color-nyu-teal-light: #E6F9F6;
+  --color-nyu-magenta: #FB0F78;
+  --color-nyu-magenta-light: #FEE6F0;
+  --color-nyu-amber: #F5A623;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-lg: 0.5rem;
+  --radius-md: calc(var(--radius-lg) - 2px);
+  --radius-sm: calc(var(--radius-lg) - 4px);
+  --radius-xl: 0.75rem;
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: #FFFFFF;
+  --foreground: #1A1523;
+  --card: #FFFFFF;
+  --card-foreground: #1A1523;
+  --popover: #FFFFFF;
+  --popover-foreground: #1A1523;
+  --primary: #57068C;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F8F7FA;
+  --secondary-foreground: #1A1523;
+  --muted: #F8F7FA;
+  --muted-foreground: #6B6478;
+  --accent: #00B8A2;
+  --accent-foreground: #FFFFFF;
+  --destructive: #FB0F78;
+  --destructive-foreground: #FFFFFF;
+  --border: #E5E1EA;
+  --input: #E5E1EA;
+  --ring: #57068C;
+  --chart-1: #57068C;
+  --chart-2: #00B8A2;
+  --chart-3: #F5A623;
+  --chart-4: #FB0F78;
+  --chart-5: #3D0463;
+  --sidebar: #F8F7FA;
+  --sidebar-foreground: #1A1523;
+  --sidebar-primary: #57068C;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EEE6F3;
+  --sidebar-accent-foreground: #1A1523;
+  --sidebar-border: #E5E1EA;
+  --sidebar-ring: #57068C;
+}
+
+.dark {
+  --background: #0F0D13;
+  --foreground: #EEEDF0;
+  --card: #1A1523;
+  --card-foreground: #EEEDF0;
+  --popover: #1A1523;
+  --popover-foreground: #EEEDF0;
+  --primary: #B87FDB;
+  --primary-foreground: #0F0D13;
+  --secondary: #2A2435;
+  --secondary-foreground: #EEEDF0;
+  --muted: #2A2435;
+  --muted-foreground: #9B95A5;
+  --accent: #00D4BC;
+  --accent-foreground: #0F0D13;
+  --destructive: #FB4D96;
+  --destructive-foreground: #0F0D13;
+  --border: #3A3345;
+  --input: #3A3345;
+  --ring: #B87FDB;
+  --chart-1: #B87FDB;
+  --chart-2: #00D4BC;
+  --chart-3: #F5A623;
+  --chart-4: #FB4D96;
+  --chart-5: #7B3FAF;
+  --sidebar: #1A1523;
+  --sidebar-foreground: #EEEDF0;
+  --sidebar-primary: #B87FDB;
+  --sidebar-primary-foreground: #0F0D13;
+  --sidebar-accent: #2A2435;
+  --sidebar-accent-foreground: #EEEDF0;
+  --sidebar-border: #3A3345;
+  --sidebar-ring: #B87FDB;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}

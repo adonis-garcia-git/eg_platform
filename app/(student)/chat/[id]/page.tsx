@@ -1,13 +1,5 @@
-export default async function ChatPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
+import { ChatInterface } from "@/components/chat/chat-interface";
 
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-4">
-      <p className="text-muted-foreground">Chat {id}</p>
-    </main>
-  );
+export default function ChatPage() {
+  return <ChatInterface />;
 }

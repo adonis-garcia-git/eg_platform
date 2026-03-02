@@ -74,6 +74,7 @@ export function FeedbackButtons({
             "text-muted-foreground hover:text-primary",
             currentVote === "up" && "text-primary"
           )}
+          aria-label="Helpful"
         >
           <ThumbsUp
             className="h-3.5 w-3.5"
@@ -88,6 +89,7 @@ export function FeedbackButtons({
             "text-muted-foreground hover:text-destructive",
             currentVote === "down" && "text-destructive"
           )}
+          aria-label="Not helpful"
         >
           <ThumbsDown
             className="h-3.5 w-3.5"

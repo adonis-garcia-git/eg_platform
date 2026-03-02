@@ -18,6 +18,15 @@ export default defineSchema({
     }),
     createdAt: v.number(),
     updatedAt: v.number(),
+    reembedStatus: v.optional(
+      v.union(
+        v.literal("idle"),
+        v.literal("running"),
+        v.literal("complete"),
+        v.literal("error")
+      )
+    ),
+    reembedProgress: v.optional(v.number()),
   })
     .index("by_code", ["code"])
     .index("by_active", ["isActive"]),
@@ -141,6 +150,8 @@ export default defineSchema({
     avgConfidence: v.number(),
     centroidEmbedding: v.array(v.float64()),
     lastUpdated: v.number(),
+    last24hCount: v.optional(v.number()),
+    isLabeled: v.optional(v.boolean()),
   })
     .index("by_course", ["courseId"])
     .index("by_course_count", ["courseId", "count"])
@@ -174,6 +185,13 @@ export default defineSchema({
       dimensions: 1536,
       filterFields: ["courseId"],
     }),
+
+  // ── Query Rate Limits ──────────────────────────────────────
+  queryLimits: defineTable({
+    sessionId: v.string(),
+    date: v.string(),
+    count: v.number(),
+  }).index("by_session_date", ["sessionId", "date"]),
 
   // ── Users (synced from Clerk) ────────────────────────────
   users: defineTable({

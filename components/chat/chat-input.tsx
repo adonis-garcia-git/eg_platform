@@ -64,6 +64,7 @@ export function ChatInput({ value, onChange, onSubmit, isLoading }: ChatInputPro
             onChange={handleChange}
             onKeyDown={handleKeyDown}
             placeholder="Ask a question about your course..."
+            aria-label="Ask a question about your course"
             rows={1}
             className="flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
             disabled={isLoading}
@@ -73,6 +74,7 @@ export function ChatInput({ value, onChange, onSubmit, isLoading }: ChatInputPro
             className="h-8 w-8 shrink-0 rounded-full"
             onClick={handleClick}
             disabled={!value.trim() || isLoading}
+            aria-label="Send message"
           >
             <ArrowUp className="h-4 w-4" />
           </Button>

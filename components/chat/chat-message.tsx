@@ -4,6 +4,7 @@ import { Bot, User } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { FeedbackButtons } from "@/components/chat/feedback-buttons";
 import { useChatContext } from "@/components/chat/chat-provider";
 import type { UIMessage } from "ai";
@@ -16,11 +17,30 @@ function getTextContent(message: UIMessage): string {
     .join("");
 }
 
-interface ChatMessageProps {
-  message: UIMessage;
+const FOLLOW_UP_REGEX = /\nFOLLOW_UP_SUGGESTIONS:\s*(.+)$/;
+
+function parseSuggestions(text: string): {
+  cleanedContent: string;
+  suggestions: string[];
+} {
+  const match = text.match(FOLLOW_UP_REGEX);
+  if (!match) return { cleanedContent: text, suggestions: [] };
+
+  const cleanedContent = text.replace(FOLLOW_UP_REGEX, "").trimEnd();
+  const suggestions = match[1]
+    .split("|")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+
+  return { cleanedContent, suggestions };
 }
 
-export function ChatMessage({ message }: ChatMessageProps) {
+interface ChatMessageProps {
+  message: UIMessage;
+  onSuggestionClick?: (suggestion: string) => void;
+}
+
+export function ChatMessage({ message, onSuggestionClick }: ChatMessageProps) {
   const content = getTextContent(message);
   const { conversationId } = useChatContext();
 
@@ -43,6 +63,8 @@ export function ChatMessage({ message }: ChatMessageProps) {
   const isPersistedMessage =
     conversationId && message.id && !message.id.startsWith("msg-");
 
+  const { cleanedContent, suggestions } = parseSuggestions(content);
+
   return (
     <div className="flex items-start gap-3 max-w-[80%]">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
@@ -57,9 +79,26 @@ export function ChatMessage({ message }: ChatMessageProps) {
               "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs"
             )}
           >
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              {cleanedContent}
+            </ReactMarkdown>
           </div>
         </div>
+        {suggestions.length > 0 && onSuggestionClick && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {suggestions.map((suggestion) => (
+              <Button
+                key={suggestion}
+                variant="outline"
+                size="sm"
+                className="h-auto rounded-full px-3 py-1 text-xs"
+                onClick={() => onSuggestionClick(suggestion)}
+              >
+                {suggestion}
+              </Button>
+            ))}
+          </div>
+        )}
         {isPersistedMessage && (
           <FeedbackButtons
             messageId={message.id as Id<"messages">}

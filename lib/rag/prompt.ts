@@ -4,6 +4,25 @@ export { PROMPT_VERSION };
 
 export type ConfidenceLevel = "high" | "medium" | "low";
 
+export const MULTI_QUERY_PROMPT = `A student asked this question about their university course: "{question}"
+
+Generate exactly 3 alternative phrasings of this question that might match different ways the information could be stated in course documents. Return ONLY the 3 questions, one per line, no numbering or bullets.`;
+
+export const RERANK_PROMPT = `A student asked: "{question}"
+
+Below are passages retrieved from course documents. Rank them from MOST to LEAST relevant to answering the student's question. Return ONLY the passage numbers in order, comma-separated (e.g., "3,1,5,2,4").
+
+{passages_with_numbers}`;
+
+export const QUERY_REFORMULATION_PROMPT = `Given this conversation history, rewrite the student's last message as a standalone question that can be understood without the conversation context.
+
+Conversation:
+{chat_history}
+
+Last message: {last_message}
+
+Standalone question:`;
+
 interface ChunkForPrompt {
   content: string;
   _score: number;
@@ -41,7 +60,9 @@ Your role is to help freshman students by answering questions about the course u
 {retrieved_chunks}
 
 ## CONFIDENCE NOTE:
-{confidence_note}`;
+{confidence_note}
+
+After your answer, on a new line write exactly "FOLLOW_UP_SUGGESTIONS:" followed by 2-3 related follow-up questions separated by "|".`;
 
 export function formatChunksForPrompt(chunks: ChunkForPrompt[]): string {
   return chunks

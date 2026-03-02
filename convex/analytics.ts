@@ -1,0 +1,295 @@
+import { query } from "./_generated/server";
+import { v } from "convex/values";
+
+// ── Helper: collect assistant messages for a course in a time range ───
+
+async function getAssistantMessagesInRange(
+  ctx: { db: any },
+  courseId: any,
+  from: number,
+  to: number
+) {
+  const conversations = await ctx.db
+    .query("conversations")
+    .withIndex("by_course", (q: any) => q.eq("courseId", courseId))
+    .collect();
+
+  const assistantMessages = [];
+  for (const convo of conversations) {
+    const messages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q: any) =>
+        q.eq("conversationId", convo._id)
+      )
+      .collect();
+    for (const msg of messages) {
+      if (msg.role === "assistant" && msg.createdAt >= from && msg.createdAt <= to) {
+        assistantMessages.push({ ...msg, sessionId: convo.sessionId });
+      }
+    }
+  }
+  return assistantMessages;
+}
+
+// ── 1. getOverviewStats ──────────────────────────────────────────────
+
+export const getOverviewStats = query({
+  args: {
+    courseId: v.id("courses"),
+    from: v.number(),
+    to: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const { courseId, from, to } = args;
+
+    const messages = await getAssistantMessagesInRange(ctx, courseId, from, to);
+
+    const totalQueries = messages.length;
+
+    const uniqueSessions = new Set(messages.map((m) => m.sessionId)).size;
+
+    const answeredCount = messages.filter(
+      (m) => m.metadata?.wasAnswered === true
+    ).length;
+    const answerRate =
+      totalQueries > 0 ? Math.round((answeredCount / totalQueries) * 100) : 0;
+
+    const confidenceScores = messages
+      .map((m) => m.metadata?.confidenceScore)
+      .filter((s): s is number => s !== undefined && s !== null);
+    const avgConfidence =
+      confidenceScores.length > 0
+        ? Math.round(
+            (confidenceScores.reduce((a, b) => a + b, 0) /
+              confidenceScores.length) *
+              100
+          ) / 100
+        : 0;
+
+    // Prior period for comparison
+    const periodLength = to - from;
+    const priorFrom = from - periodLength;
+    const priorTo = from;
+    const priorMessages = await getAssistantMessagesInRange(
+      ctx,
+      courseId,
+      priorFrom,
+      priorTo
+    );
+    const priorTotal = priorMessages.length;
+    const queryChange =
+      priorTotal > 0
+        ? Math.round(((totalQueries - priorTotal) / priorTotal) * 100)
+        : 0;
+
+    return {
+      totalQueries,
+      uniqueSessions,
+      answerRate,
+      avgConfidence,
+      queryChange,
+    };
+  },
+});
+
+// ── 2. getQueryVolume ────────────────────────────────────────────────
+
+export const getQueryVolume = query({
+  args: {
+    courseId: v.id("courses"),
+    from: v.number(),
+    to: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const { courseId, from, to } = args;
+
+    const messages = await getAssistantMessagesInRange(ctx, courseId, from, to);
+
+    // Group by day
+    const dayMap = new Map<string, { answered: number; unanswered: number }>();
+    for (const msg of messages) {
+      const date = new Date(msg.createdAt).toISOString().slice(0, 10);
+      const entry = dayMap.get(date) ?? { answered: 0, unanswered: 0 };
+      if (msg.metadata?.wasAnswered === true) {
+        entry.answered++;
+      } else {
+        entry.unanswered++;
+      }
+      dayMap.set(date, entry);
+    }
+
+    // Zero-fill all days in range
+    const result: { date: string; answered: number; unanswered: number }[] = [];
+    const cursor = new Date(from);
+    const end = new Date(to);
+    while (cursor <= end) {
+      const dateStr = cursor.toISOString().slice(0, 10);
+      const entry = dayMap.get(dateStr) ?? { answered: 0, unanswered: 0 };
+      result.push({ date: dateStr, ...entry });
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+
+    return result;
+  },
+});
+
+// ── 3. getTrendingClusters ───────────────────────────────────────────
+
+export const getTrendingClusters = query({
+  args: {
+    courseId: v.id("courses"),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 10;
+
+    const clusters = await ctx.db
+      .query("queryClusters")
+      .withIndex("by_course", (q) => q.eq("courseId", args.courseId))
+      .collect();
+
+    clusters.sort((a, b) => b.count - a.count);
+    const top = clusters.slice(0, limit);
+
+    const maxCount = top.length > 0 ? top[0].count : 1;
+
+    return top.map((c) => {
+      const last24h = c.last24hCount ?? 0;
+      const isTrending =
+        last24h >= 3 && last24h > 2 * (c.count / 7);
+      return {
+        _id: c._id,
+        label: c.label,
+        count: c.count,
+        last24hCount: last24h,
+        isTrending,
+        barPercent: Math.round((c.count / maxCount) * 100),
+      };
+    });
+  },
+});
+
+// ── 4. getTopicDistribution ──────────────────────────────────────────
+
+export const getTopicDistribution = query({
+  args: {
+    courseId: v.id("courses"),
+  },
+  handler: async (ctx, args) => {
+    const clusters = await ctx.db
+      .query("queryClusters")
+      .withIndex("by_course", (q) => q.eq("courseId", args.courseId))
+      .collect();
+
+    clusters.sort((a, b) => b.count - a.count);
+
+    const top8 = clusters.slice(0, 8);
+    const rest = clusters.slice(8);
+
+    const result: { name: string; value: number }[] = top8.map((c) => ({
+      name: c.label,
+      value: c.count,
+    }));
+
+    if (rest.length > 0) {
+      const otherTotal = rest.reduce((sum, c) => sum + c.count, 0);
+      result.push({ name: "Other", value: otherTotal });
+    }
+
+    return result;
+  },
+});
+
+// ── 5. getUnansweredQueue ────────────────────────────────────────────
+
+export const getUnansweredQueue = query({
+  args: {
+    courseId: v.id("courses"),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 10;
+
+    const clusters = await ctx.db
+      .query("queryClusters")
+      .withIndex("by_course", (q) => q.eq("courseId", args.courseId))
+      .collect();
+
+    const unanswered = clusters
+      .filter((c) => c.unansweredCount > 0)
+      .sort((a, b) => b.unansweredCount - a.unansweredCount)
+      .slice(0, limit);
+
+    return unanswered.map((c) => ({
+      _id: c._id,
+      question: c.canonicalQuestion,
+      timesAsked: c.count,
+      avgConfidence: c.avgConfidence,
+      lastAsked: c.lastUpdated,
+    }));
+  },
+});
+
+// ── 6. getClusterList ────────────────────────────────────────────────
+
+export const getClusterList = query({
+  args: {
+    courseId: v.id("courses"),
+  },
+  handler: async (ctx, args) => {
+    const clusters = await ctx.db
+      .query("queryClusters")
+      .withIndex("by_course", (q) => q.eq("courseId", args.courseId))
+      .collect();
+
+    clusters.sort((a, b) => b.count - a.count);
+
+    return clusters.map((c) => ({
+      ...c,
+      answeredPercent:
+        c.count > 0 ? Math.round((c.answeredCount / c.count) * 100) : 0,
+    }));
+  },
+});
+
+// ── 7. getClusterDetail ──────────────────────────────────────────────
+
+export const getClusterDetail = query({
+  args: {
+    clusterId: v.id("queryClusters"),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.get(args.clusterId);
+  },
+});
+
+// ── 8. getFeedbackStats ──────────────────────────────────────────────
+
+export const getFeedbackStats = query({
+  args: {
+    courseId: v.id("courses"),
+  },
+  handler: async (ctx, args) => {
+    const positives = await ctx.db
+      .query("feedback")
+      .withIndex("by_course_vote", (q) =>
+        q.eq("courseId", args.courseId).eq("vote", "up")
+      )
+      .collect();
+
+    const negatives = await ctx.db
+      .query("feedback")
+      .withIndex("by_course_vote", (q) =>
+        q.eq("courseId", args.courseId).eq("vote", "down")
+      )
+      .collect();
+
+    const positive = positives.length;
+    const negative = negatives.length;
+    const total = positive + negative;
+    const satisfactionPercent =
+      total > 0 ? Math.round((positive / total) * 100) : 0;
+
+    return { positive, negative, total, satisfactionPercent };
+  },
+});

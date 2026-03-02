@@ -8,7 +8,9 @@ import { useChatContext } from "@/components/chat/chat-provider";
 import { ChatInput } from "@/components/chat/chat-input";
 import { ChatMessageList } from "@/components/chat/chat-message-list";
 import { ChatEmptyState } from "@/components/chat/chat-empty-state";
+import { ChatSkeleton } from "@/components/chat/chat-skeleton";
 import type { UIMessage } from "ai";
+import type { Id } from "@/convex/_generated/dataModel";
 
 export function ChatInterface() {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -16,6 +18,7 @@ export function ChatInterface() {
     useChatContext();
   const createConversation = useMutation(api.conversations.create);
   const [inputValue, setInputValue] = useState("");
+  const [rateLimitMessage, setRateLimitMessage] = useState<string | null>(null);
 
   // Load existing messages when viewing a conversation
   const existingMessages = useQuery(
@@ -24,7 +27,7 @@ export function ChatInterface() {
   );
 
   const initialMessages: UIMessage[] | undefined = existingMessages?.map(
-    (msg) => ({
+    (msg: { _id: string; role: "user" | "assistant"; content: string }) => ({
       id: msg._id,
       role: msg.role,
       parts: [{ type: "text" as const, text: msg.content }],
@@ -34,6 +37,14 @@ export function ChatInterface() {
   const { messages, sendMessage, status } = useChat({
     id: conversationId ?? undefined,
     messages: initialMessages,
+    onError: (error) => {
+      // Handle rate limit errors
+      if (error.message?.includes("429") || error.message?.includes("daily question limit")) {
+        setRateLimitMessage(
+          "You've reached the daily question limit (50 questions per day). Please try again tomorrow!"
+        );
+      }
+    },
   });
 
   // Auto-scroll on new messages
@@ -48,10 +59,13 @@ export function ChatInterface() {
     async (text: string) => {
       if (!courseId || !text.trim()) return;
 
-      let convId = conversationId;
+      // Clear rate limit message on new attempt
+      setRateLimitMessage(null);
+
+      let convId: Id<"conversations"> = conversationId!;
 
       // Create conversation if this is the first message
-      if (!convId) {
+      if (!conversationId) {
         convId = await createConversation({
           courseId,
           sessionId,
@@ -87,20 +101,32 @@ export function ChatInterface() {
     doSend(inputValue);
   }, [doSend, inputValue]);
 
+  const isLoadingHistory = conversationId !== null && existingMessages === undefined;
   const isEmpty = messages.length === 0;
 
   return (
     <div key={conversationId ?? "new"} className="flex h-full flex-col">
+      {rateLimitMessage && (
+        <div className="mx-4 mt-2 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {rateLimitMessage}
+        </div>
+      )}
       <div
         ref={scrollRef}
         className="flex-1 overflow-y-auto"
         role="log"
         aria-live="polite"
       >
-        {isEmpty ? (
+        {isLoadingHistory ? (
+          <ChatSkeleton />
+        ) : isEmpty ? (
           <ChatEmptyState onSuggestionClick={handleSuggestionClick} />
         ) : (
-          <ChatMessageList messages={messages} status={status} />
+          <ChatMessageList
+            messages={messages}
+            status={status}
+            onSuggestionClick={handleSuggestionClick}
+          />
         )}
       </div>
       <ChatInput

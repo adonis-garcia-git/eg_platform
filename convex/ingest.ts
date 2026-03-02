@@ -1,8 +1,9 @@
 "use node";
 
-import { internalAction } from "./_generated/server";
+import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import pdfParse from "pdf-parse";
 import * as mammoth from "mammoth";
@@ -13,6 +14,9 @@ const EMBEDDING_MODEL = "qwen/qwen3-embedding-8b";
 const EMBEDDING_DIMENSIONS = 1536;
 const EMBEDDING_BATCH_SIZE = 20;
 const CHUNK_STORE_BATCH_SIZE = 50;
+const CONTEXT_SUMMARY_BATCH_SIZE = 5;
+
+const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY!;
 
 async function extractText(
   fileBuffer: ArrayBuffer,
@@ -88,6 +92,71 @@ async function getEmbeddings(texts: string[]): Promise<number[][]> {
   return allEmbeddings;
 }
 
+async function generateContextSummary(
+  chunkText: string,
+  documentTitle: string,
+  category: string
+): Promise<string> {
+  const prompt = `This chunk is from a course document titled "${documentTitle}" (Category: ${category}).
+
+Provide a 1-2 sentence summary of what context this chunk covers, written as if explaining to someone what section of the document this comes from.
+
+Chunk:
+${chunkText}`;
+
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": ANTHROPIC_API_KEY,
+      "anthropic-version": "2023-06-01",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "claude-haiku-4-5-20251001",
+      max_tokens: 150,
+      temperature: 0,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Anthropic API error: ${response.status}`);
+  }
+
+  const data = await response.json();
+  return data.content[0].text;
+}
+
+async function generateContextSummaries(
+  chunkTexts: string[],
+  documentTitle: string,
+  category: string
+): Promise<(string | undefined)[]> {
+  const summaries: (string | undefined)[] = new Array(chunkTexts.length);
+
+  // Process in batches to manage rate limits
+  for (let i = 0; i < chunkTexts.length; i += CONTEXT_SUMMARY_BATCH_SIZE) {
+    const batch = chunkTexts.slice(i, i + CONTEXT_SUMMARY_BATCH_SIZE);
+    const batchResults = await Promise.all(
+      batch.map(async (text, batchIdx) => {
+        try {
+          return await generateContextSummary(text, documentTitle, category);
+        } catch {
+          console.warn(
+            `Failed to generate context summary for chunk ${i + batchIdx}`
+          );
+          return undefined;
+        }
+      })
+    );
+    for (let j = 0; j < batchResults.length; j++) {
+      summaries[i + j] = batchResults[j];
+    }
+  }
+
+  return summaries;
+}
+
 export const processDocument = internalAction({
   args: {
     documentId: v.id("documents"),
@@ -128,8 +197,22 @@ export const processDocument = internalAction({
         throw new Error("Text splitting produced no chunks");
       }
 
-      // Generate embeddings for all chunks
-      const embeddings = await getEmbeddings(chunkTexts);
+      // Generate context summaries for each chunk
+      const category = doc.category ?? "General";
+      const contextSummaries = await generateContextSummaries(
+        chunkTexts,
+        doc.title,
+        category
+      );
+
+      // Prepend context to chunk text before embedding
+      const textsForEmbedding = chunkTexts.map((text, i) => {
+        const summary = contextSummaries[i];
+        return summary ? `Context: ${summary}\n\n${text}` : text;
+      });
+
+      // Generate embeddings for all chunks (with context prepended)
+      const embeddings = await getEmbeddings(textsForEmbedding);
 
       // Store chunks in batches
       let totalStored = 0;
@@ -140,6 +223,7 @@ export const processDocument = internalAction({
             documentId: args.documentId,
             courseId: doc.courseId,
             content,
+            contextSummary: contextSummaries[i + batchIdx],
             metadata: {
               chunkIndex: i + batchIdx,
             },
@@ -173,5 +257,150 @@ export const processDocument = internalAction({
           error instanceof Error ? error.message : "Unknown error occurred",
       });
     }
+  },
+});
+
+export const reprocessCourse = action({
+  args: {
+    courseId: v.id("courses"),
+  },
+  handler: async (ctx, args) => {
+    // Set status to running
+    await ctx.runMutation(internal.courses.setReembedStatus, {
+      courseId: args.courseId,
+      reembedStatus: "running",
+      reembedProgress: 0,
+    });
+
+    try {
+      // Get all ready docs for this course
+      const documents: { _id: Id<"documents"> }[] = await ctx.runQuery(
+        internal.documents.listReadyByCourse,
+        { courseId: args.courseId }
+      );
+
+      if (documents.length === 0) {
+        await ctx.runMutation(internal.courses.setReembedStatus, {
+          courseId: args.courseId,
+          reembedStatus: "complete",
+          reembedProgress: 100,
+        });
+        return;
+      }
+
+      for (const doc of documents) {
+        // Delete existing chunks
+        await ctx.runMutation(internal.chunks.deleteByDocument, {
+          documentId: doc._id,
+        });
+
+        // Reprocess
+        await ctx.scheduler.runAfter(0, internal.ingest.processDocument, {
+          documentId: doc._id,
+        });
+      }
+
+      // Schedule completion check
+      await ctx.scheduler.runAfter(
+        10000,
+        internal.ingest.checkReembedComplete,
+        {
+          courseId: args.courseId,
+          expectedCount: documents.length,
+          retryCount: 0,
+        }
+      );
+    } catch (error) {
+      await ctx.runMutation(internal.courses.setReembedStatus, {
+        courseId: args.courseId,
+        reembedStatus: "error",
+      });
+    }
+  },
+});
+
+export const checkReembedComplete = internalAction({
+  args: {
+    courseId: v.id("courses"),
+    expectedCount: v.number(),
+    retryCount: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const MAX_RETRIES = 30;
+
+    const docs: { _id: Id<"documents">; status: string }[] =
+      await ctx.runQuery(internal.documents.listReadyByCourse, {
+        courseId: args.courseId,
+      });
+
+    const allDocs: { _id: Id<"documents">; status: string }[] =
+      await ctx.runQuery(internal.documents.listByCourse, {
+        courseId: args.courseId,
+      });
+
+    const readyCount = allDocs.filter((d) => d.status === "ready").length;
+    const errorCount = allDocs.filter((d) => d.status === "error").length;
+    const progress = Math.round(
+      ((readyCount + errorCount) / Math.max(args.expectedCount, 1)) * 100
+    );
+
+    await ctx.runMutation(internal.courses.setReembedStatus, {
+      courseId: args.courseId,
+      reembedStatus: "running",
+      reembedProgress: Math.min(progress, 99),
+    });
+
+    if (readyCount + errorCount >= args.expectedCount) {
+      await ctx.runMutation(internal.courses.setReembedStatus, {
+        courseId: args.courseId,
+        reembedStatus: errorCount > 0 ? "error" : "complete",
+        reembedProgress: 100,
+      });
+      return;
+    }
+
+    if (args.retryCount >= MAX_RETRIES) {
+      await ctx.runMutation(internal.courses.setReembedStatus, {
+        courseId: args.courseId,
+        reembedStatus: "error",
+        reembedProgress: progress,
+      });
+      return;
+    }
+
+    // Re-schedule check
+    await ctx.scheduler.runAfter(
+      10000,
+      internal.ingest.checkReembedComplete,
+      {
+        courseId: args.courseId,
+        expectedCount: args.expectedCount,
+        retryCount: args.retryCount + 1,
+      }
+    );
+  },
+});
+
+export const reprocessAllDocuments = internalAction({
+  args: {},
+  handler: async (ctx): Promise<{ reprocessed: number }> => {
+    // Get all ready documents
+    const documents: { _id: Id<"documents"> }[] = await ctx.runQuery(
+      internal.documents.listReady
+    );
+
+    for (const doc of documents) {
+      // Delete existing chunks
+      await ctx.runMutation(internal.chunks.deleteByDocument, {
+        documentId: doc._id,
+      });
+
+      // Reprocess (stagger to avoid rate limits)
+      await ctx.scheduler.runAfter(0, internal.ingest.processDocument, {
+        documentId: doc._id,
+      });
+    }
+
+    return { reprocessed: documents.length };
   },
 });

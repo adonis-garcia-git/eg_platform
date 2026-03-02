@@ -118,6 +118,13 @@ export const remove = mutation({
 
     // Delete the document record
     await ctx.db.delete(args.documentId);
+
+    // Invalidate semantic cache for this course
+    await ctx.scheduler.runAfter(
+      0,
+      internal.cache.invalidateByCourse,
+      { courseId: doc.courseId }
+    );
   },
 });
 
@@ -129,6 +136,37 @@ export const getInternal = internalQuery({
   },
   handler: async (ctx, args) => {
     return await ctx.db.get(args.id);
+  },
+});
+
+export const listReady = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    // Collect all documents and filter for "ready" status
+    const allDocs = await ctx.db.query("documents").collect();
+    return allDocs.filter((doc) => doc.status === "ready");
+  },
+});
+
+export const listReadyByCourse = internalQuery({
+  args: { courseId: v.id("courses") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("documents")
+      .withIndex("by_course_status", (q) =>
+        q.eq("courseId", args.courseId).eq("status", "ready")
+      )
+      .collect();
+  },
+});
+
+export const listByCourse = internalQuery({
+  args: { courseId: v.id("courses") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("documents")
+      .withIndex("by_course", (q) => q.eq("courseId", args.courseId))
+      .collect();
   },
 });
 

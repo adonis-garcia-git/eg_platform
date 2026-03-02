@@ -8,13 +8,19 @@
  * @module
  */
 
+import type * as analytics from "../analytics.js";
+import type * as cache from "../cache.js";
 import type * as chunks from "../chunks.js";
+import type * as clustering from "../clustering.js";
 import type * as conversations from "../conversations.js";
 import type * as courses from "../courses.js";
+import type * as crons from "../crons.js";
 import type * as documents from "../documents.js";
+import type * as email from "../email.js";
 import type * as feedback from "../feedback.js";
 import type * as ingest from "../ingest.js";
 import type * as messages from "../messages.js";
+import type * as rateLimits from "../rateLimits.js";
 import type * as search from "../search.js";
 
 import type {
@@ -24,13 +30,19 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  analytics: typeof analytics;
+  cache: typeof cache;
   chunks: typeof chunks;
+  clustering: typeof clustering;
   conversations: typeof conversations;
   courses: typeof courses;
+  crons: typeof crons;
   documents: typeof documents;
+  email: typeof email;
   feedback: typeof feedback;
   ingest: typeof ingest;
   messages: typeof messages;
+  rateLimits: typeof rateLimits;
   search: typeof search;
 }>;
 

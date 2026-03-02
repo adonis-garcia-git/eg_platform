@@ -8,6 +8,8 @@ import {
   MobileSidebar,
   MobileSidebarTrigger,
 } from "@/components/chat/conversation-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 export default function StudentLayout({
   children,
@@ -32,8 +34,13 @@ export default function StudentLayout({
                 onToggle={() => setDesktopOpen(true)}
               />
             )}
+            <div className="ml-auto">
+              <ThemeToggle />
+            </div>
           </header>
-          <main className="flex-1 overflow-hidden">{children}</main>
+          <main id="main-content" className="flex-1 overflow-hidden">
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </main>
         </div>
         <MobileSidebar
           isOpen={mobileOpen}

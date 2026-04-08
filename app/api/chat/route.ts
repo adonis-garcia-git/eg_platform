@@ -1,4 +1,11 @@
-import { streamText, generateText } from "ai";
+import {
+  streamText,
+  generateText,
+  convertToModelMessages,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  type UIMessage,
+} from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { ConvexHttpClient } from "convex/browser";
 import { z } from "zod";
@@ -17,16 +24,27 @@ export const maxDuration = 60;
 
 const MAX_QUERIES_PER_DAY = 50;
 
-const requestSchema = z.object({
-  messages: z.array(
+// AI SDK v6 UIMessage format
+const uiMessageSchema = z.object({
+  id: z.string(),
+  role: z.enum(["user", "assistant"]),
+  parts: z.array(
     z.object({
-      role: z.enum(["user", "assistant"]),
-      content: z.string(),
-    })
+      type: z.string(),
+      text: z.string().optional(),
+    }).passthrough()
   ),
+});
+
+const requestSchema = z.object({
+  messages: z.array(uiMessageSchema),
   courseId: z.string(),
   sessionId: z.string(),
   conversationId: z.string(),
+  // AI SDK v6 sends these extra fields
+  id: z.string().optional(),
+  trigger: z.string().optional(),
+  messageId: z.string().optional(),
 });
 
 const FALLBACK_PHRASE = "I couldn't find this in the course materials";
@@ -35,6 +53,13 @@ const FOLLOW_UP_REGEX = /\nFOLLOW_UP_SUGGESTIONS:\s*(.+)$/;
 
 function stripFollowUpSuggestions(text: string): string {
   return text.replace(FOLLOW_UP_REGEX, "").trimEnd();
+}
+
+function getTextFromUIMessage(message: z.infer<typeof uiMessageSchema>): string {
+  for (const part of message.parts) {
+    if (part.type === "text" && part.text) return part.text;
+  }
+  return "";
 }
 
 async function embedQueryEdge(query: string): Promise<number[]> {
@@ -63,16 +88,16 @@ async function embedQueryEdge(query: string): Promise<number[]> {
 }
 
 async function reformulateQuery(
-  messages: { role: string; content: string }[]
+  messages: z.infer<typeof uiMessageSchema>[]
 ): Promise<string | null> {
   if (messages.length <= 1) return null;
 
   const lastSix = messages.slice(-6);
   const chatHistory = lastSix
     .slice(0, -1)
-    .map((m) => `${m.role === "user" ? "Student" : "Assistant"}: ${m.content}`)
+    .map((m) => `${m.role === "user" ? "Student" : "Assistant"}: ${getTextFromUIMessage(m)}`)
     .join("\n");
-  const lastMessage = lastSix[lastSix.length - 1].content;
+  const lastMessage = getTextFromUIMessage(lastSix[lastSix.length - 1]);
 
   try {
     const result = await generateText({
@@ -127,14 +152,15 @@ export async function POST(req: Request) {
 
   // Save user message
   const lastUserMessage = messages[messages.length - 1];
+  const lastUserText = getTextFromUIMessage(lastUserMessage);
   await client.mutation(api.messages.send, {
     conversationId: convId,
     role: "user",
-    content: lastUserMessage.content,
+    content: lastUserText,
   });
 
   // ── Embed query (shared across cache check + retrieval) ────
-  const queryEmbedding = await embedQueryEdge(lastUserMessage.content);
+  const queryEmbedding = await embedQueryEdge(lastUserText);
 
   // ── Semantic cache check ───────────────────────────────────
   const cached = await client.action(api.cache.checkCache, {
@@ -160,36 +186,28 @@ export async function POST(req: Request) {
       },
     });
 
-    // Return synthetic AI stream response
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream({
-      start(controller) {
-        // AI Data Stream protocol: text parts
-        controller.enqueue(
-          encoder.encode(`0:${JSON.stringify(cached.responseText)}\n`)
-        );
-        // Finish message
-        controller.enqueue(
-          encoder.encode(
-            `d:${JSON.stringify({ finishReason: "stop", usage: { promptTokens: 0, completionTokens: 0 } })}\n`
-          )
-        );
-        controller.close();
+    // Return using AI SDK v6 UIMessageStream
+    const partId = "cached-0";
+    const stream = createUIMessageStream({
+      execute: async ({ writer }) => {
+        writer.write({ type: "text-start", id: partId });
+        writer.write({ type: "text-delta", id: partId, delta: cached.responseText });
+        writer.write({ type: "text-end", id: partId });
+        writer.write({ type: "finish", finishReason: "stop" });
       },
     });
 
-    return new Response(stream, {
+    return createUIMessageStreamResponse({
+      stream,
       headers: {
-        "Content-Type": "text/plain; charset=utf-8",
         "X-Conversation-Id": convId,
-        "X-Vercel-AI-Data-Stream": "v1",
       },
     });
   }
 
   // ── History-aware retrieval ────────────────────────────────
   const startTime = Date.now();
-  let searchQuery = lastUserMessage.content;
+  let searchQuery = lastUserText;
 
   if (messages.length > 1) {
     const standaloneQuestion = await reformulateQuery(messages);
@@ -200,7 +218,7 @@ export async function POST(req: Request) {
 
   // Retrieve relevant chunks (use precomputed embedding if query unchanged)
   const precomputed =
-    searchQuery === lastUserMessage.content ? queryEmbedding : undefined;
+    searchQuery === lastUserText ? queryEmbedding : undefined;
   const { chunks, confidenceScore, confidenceLevel, queryEmbedding: usedEmbedding } =
     await retrieveChunks(
       searchQuery,
@@ -212,11 +230,16 @@ export async function POST(req: Request) {
   // Build system prompt
   const system = buildSystemPrompt(chunks, confidenceLevel);
 
+  // Convert UIMessages to model messages for streamText
+  const modelMessages = await convertToModelMessages(
+    messages as unknown as UIMessage[]
+  );
+
   // Stream response
   const result = streamText({
     model: anthropic("claude-sonnet-4-5-20250414"),
     system,
-    messages,
+    messages: modelMessages,
     temperature: 0,
     maxOutputTokens: 1000,
     experimental_telemetry: {
@@ -270,7 +293,7 @@ export async function POST(req: Request) {
         .mutation(api.cache.storeCache, {
           courseId: courseId as Id<"courses">,
           queryEmbedding: usedEmbedding,
-          queryText: lastUserMessage.content,
+          queryText: lastUserText,
           responseText: text,
           sources: sources.map((s) => ({
             documentTitle: s.documentTitle,
@@ -283,7 +306,7 @@ export async function POST(req: Request) {
       client
         .action(api.clustering.assignToCluster, {
           queryEmbedding: usedEmbedding,
-          queryText: lastUserMessage.content,
+          queryText: lastUserText,
           courseId: courseId as Id<"courses">,
           wasAnswered,
           confidenceScore,
@@ -294,7 +317,7 @@ export async function POST(req: Request) {
       if (messages.length === 1) {
         generateText({
           model: anthropic("claude-haiku-4-5-20251001"),
-          prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserMessage.content}"\n\nTitle:`,
+          prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
           temperature: 0,
           maxOutputTokens: 30,
         })

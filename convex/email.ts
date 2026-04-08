@@ -1,8 +1,7 @@
 "use node";
 
-import { internalAction, internalQuery } from "./_generated/server";
+import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { v } from "convex/values";
 import { Resend } from "resend";
 
 // ── Daily Digest ──────────────────────────────────────────────────
@@ -18,7 +17,7 @@ export const sendDailyDigest = internalAction({
 
     const resend = new Resend(apiKey);
     const courses = await ctx.runQuery(internal.courses.getActiveCourses);
-    const admins = await ctx.runQuery(internal.email.getAdminUsers);
+    const admins = await ctx.runQuery(internal.emailHelpers.getAdminUsers);
 
     if (admins.length === 0) return;
 
@@ -29,7 +28,7 @@ export const sendDailyDigest = internalAction({
     for (const course of courses) {
       // Gather daily stats
       const clusters = await ctx.runQuery(
-        internal.clustering.getClustersForCourse,
+        internal.clusteringHelpers.getClustersForCourse,
         { courseId: course._id }
       );
 
@@ -100,13 +99,13 @@ export const sendWeeklyDigest = internalAction({
 
     const resend = new Resend(apiKey);
     const courses = await ctx.runQuery(internal.courses.getActiveCourses);
-    const admins = await ctx.runQuery(internal.email.getAdminUsers);
+    const admins = await ctx.runQuery(internal.emailHelpers.getAdminUsers);
 
     if (admins.length === 0) return;
 
     for (const course of courses) {
       const clusters = await ctx.runQuery(
-        internal.clustering.getClustersForCourse,
+        internal.clusteringHelpers.getClustersForCourse,
         { courseId: course._id }
       );
 
@@ -145,7 +144,7 @@ export const sendWeeklyDigest = internalAction({
         }));
 
       const feedbackStats = await ctx.runQuery(
-        internal.email.getFeedbackForCourse,
+        internal.emailHelpers.getFeedbackForCourse,
         { courseId: course._id }
       );
 
@@ -176,44 +175,6 @@ export const sendWeeklyDigest = internalAction({
         html,
       });
     }
-  },
-});
-
-// ── Internal queries used by email ────────────────────────────────
-
-export const getAdminUsers = internalQuery({
-  args: {},
-  handler: async (ctx) => {
-    return await ctx.db
-      .query("users")
-      .withIndex("by_role", (q) => q.eq("role", "admin"))
-      .collect();
-  },
-});
-
-export const getFeedbackForCourse = internalQuery({
-  args: { courseId: v.id("courses") },
-  handler: async (ctx, args) => {
-    const positives = await ctx.db
-      .query("feedback")
-      .withIndex("by_course_vote", (q) =>
-        q.eq("courseId", args.courseId).eq("vote", "up")
-      )
-      .collect();
-    const negatives = await ctx.db
-      .query("feedback")
-      .withIndex("by_course_vote", (q) =>
-        q.eq("courseId", args.courseId).eq("vote", "down")
-      )
-      .collect();
-    const total = positives.length + negatives.length;
-    return {
-      positive: positives.length,
-      negative: negatives.length,
-      total,
-      satisfactionPercent:
-        total > 0 ? Math.round((positives.length / total) * 100) : 0,
-    };
   },
 });
 

@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useChatContext } from "@/components/chat/chat-provider";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
@@ -16,7 +17,7 @@ import { MessageSquarePlus, PanelLeftClose, PanelLeft, Menu } from "lucide-react
 import { formatDistanceToNow } from "date-fns";
 import { cn } from "@/lib/utils";
 
-function ConversationList() {
+function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
   const pathname = usePathname();
   const { sessionId } = useChatContext();
@@ -30,14 +31,30 @@ function ConversationList() {
     ? pathname.split("/chat/")[1]
     : null;
 
+  if (conversations === undefined) {
+    return (
+      <div className="flex flex-col gap-1 p-2">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="flex flex-col gap-1 rounded-lg px-3 py-2">
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-1 p-2">
-      {conversations?.map((conv) => {
+      {conversations.map((conv) => {
         const isActive = conv._id === activeConversationId;
         return (
           <button
             key={conv._id}
-            onClick={() => router.push(`/chat/${conv._id}`)}
+            onClick={() => {
+              router.push(`/chat/${conv._id}`);
+              onNavigate?.();
+            }}
             className={cn(
               "flex flex-col gap-0.5 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-muted",
               isActive && "bg-primary/10 text-primary"
@@ -52,7 +69,7 @@ function ConversationList() {
           </button>
         );
       })}
-      {conversations?.length === 0 && (
+      {conversations.length === 0 && (
         <p className="px-3 py-6 text-center text-sm text-muted-foreground">
           No conversations yet
         </p>
@@ -142,7 +159,7 @@ export function MobileSidebar({
           <NewChatButton />
         </div>
         <ScrollArea className="flex-1">
-          <ConversationList />
+          <ConversationList onNavigate={() => onOpenChange(false)} />
         </ScrollArea>
       </SheetContent>
     </Sheet>

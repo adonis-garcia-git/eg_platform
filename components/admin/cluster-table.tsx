@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { ChevronDown, ChevronRight, Download, Layers } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -180,9 +180,8 @@ export function ClusterTable({ clusters, onExportCsv }: ClusterTableProps) {
                 const isExpanded = expandedId === cluster._id;
 
                 return (
-                  <>
+                  <Fragment key={cluster._id}>
                     <TableRow
-                      key={cluster._id}
                       className="cursor-pointer"
                       onClick={() =>
                         setExpandedId(isExpanded ? null : cluster._id)
@@ -255,7 +254,7 @@ export function ClusterTable({ clusters, onExportCsv }: ClusterTableProps) {
                         </TableCell>
                       </TableRow>
                     )}
-                  </>
+                  </Fragment>
                 );
               })}
             </TableBody>

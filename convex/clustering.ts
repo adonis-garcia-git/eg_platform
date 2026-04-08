@@ -1,11 +1,6 @@
 "use node";
 
-import {
-  action,
-  internalAction,
-  internalMutation,
-  internalQuery,
-} from "./_generated/server";
+import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 
@@ -27,14 +22,14 @@ export const assignToCluster = action({
     });
 
     if (results.length > 0 && results[0]._score >= 0.85) {
-      await ctx.runMutation(internal.clustering.incrementCluster, {
+      await ctx.runMutation(internal.clusteringHelpers.incrementCluster, {
         clusterId: results[0]._id,
         queryEmbedding: args.queryEmbedding,
         wasAnswered: args.wasAnswered,
         confidenceScore: args.confidenceScore,
       });
     } else {
-      await ctx.runMutation(internal.clustering.createCluster, {
+      await ctx.runMutation(internal.clusteringHelpers.createCluster, {
         courseId: args.courseId,
         queryText: args.queryText,
         queryEmbedding: args.queryEmbedding,
@@ -42,75 +37,6 @@ export const assignToCluster = action({
         confidenceScore: args.confidenceScore,
       });
     }
-  },
-});
-
-// ── Internal mutation: increment existing cluster ─────────────────
-
-export const incrementCluster = internalMutation({
-  args: {
-    clusterId: v.id("queryClusters"),
-    queryEmbedding: v.array(v.float64()),
-    wasAnswered: v.boolean(),
-    confidenceScore: v.number(),
-  },
-  handler: async (ctx, args) => {
-    const cluster = await ctx.db.get(args.clusterId);
-    if (!cluster) return;
-
-    const newCount = cluster.count + 1;
-    const newLast24h = (cluster.last24hCount ?? 0) + 1;
-
-    // Rolling average for confidence
-    const newAvgConfidence =
-      (cluster.avgConfidence * cluster.count + args.confidenceScore) / newCount;
-
-    // Weighted incremental average for centroid embedding
-    const newCentroid = cluster.centroidEmbedding.map(
-      (val, i) =>
-        (val * cluster.count + args.queryEmbedding[i]) / newCount
-    );
-
-    await ctx.db.patch(args.clusterId, {
-      count: newCount,
-      answeredCount: args.wasAnswered
-        ? cluster.answeredCount + 1
-        : cluster.answeredCount,
-      unansweredCount: args.wasAnswered
-        ? cluster.unansweredCount
-        : cluster.unansweredCount + 1,
-      last24hCount: newLast24h,
-      avgConfidence: newAvgConfidence,
-      centroidEmbedding: newCentroid,
-      lastUpdated: Date.now(),
-    });
-  },
-});
-
-// ── Internal mutation: create a new cluster ───────────────────────
-
-export const createCluster = internalMutation({
-  args: {
-    courseId: v.id("courses"),
-    queryText: v.string(),
-    queryEmbedding: v.array(v.float64()),
-    wasAnswered: v.boolean(),
-    confidenceScore: v.number(),
-  },
-  handler: async (ctx, args) => {
-    await ctx.db.insert("queryClusters", {
-      courseId: args.courseId,
-      label: args.queryText,
-      canonicalQuestion: args.queryText,
-      count: 1,
-      answeredCount: args.wasAnswered ? 1 : 0,
-      unansweredCount: args.wasAnswered ? 0 : 1,
-      avgConfidence: args.confidenceScore,
-      centroidEmbedding: args.queryEmbedding,
-      lastUpdated: Date.now(),
-      last24hCount: 1,
-      isLabeled: false,
-    });
   },
 });
 
@@ -135,9 +61,10 @@ export const runClustering = internalAction({
     const courses = await ctx.runQuery(internal.courses.getActiveCourses);
 
     for (const course of courses) {
-      const clusters = await ctx.runQuery(internal.clustering.getClustersForCourse, {
-        courseId: course._id,
-      });
+      const clusters = await ctx.runQuery(
+        internal.clusteringHelpers.getClustersForCourse,
+        { courseId: course._id }
+      );
 
       const now = Date.now();
       const sixtyDaysMs = 60 * 24 * 60 * 60 * 1000;
@@ -153,7 +80,6 @@ export const runClustering = internalAction({
             clusters[j].centroidEmbedding
           );
           if (sim > 0.92) {
-            // Merge smaller into larger
             const [larger, smaller] =
               clusters[i].count >= clusters[j].count
                 ? [clusters[i], clusters[j]]
@@ -162,22 +88,25 @@ export const runClustering = internalAction({
             const totalCount = larger.count + smaller.count;
             const mergedCentroid = larger.centroidEmbedding.map(
               (val, idx) =>
-                (val * larger.count + smaller.centroidEmbedding[idx] * smaller.count) /
+                (val * larger.count +
+                  smaller.centroidEmbedding[idx] * smaller.count) /
                 totalCount
             );
 
-            await ctx.runMutation(internal.clustering.mergeClusters, {
+            await ctx.runMutation(internal.clusteringHelpers.mergeClusters, {
               keepId: larger._id,
               deleteId: smaller._id,
               newCount: totalCount,
               newAnsweredCount: larger.answeredCount + smaller.answeredCount,
-              newUnansweredCount: larger.unansweredCount + smaller.unansweredCount,
+              newUnansweredCount:
+                larger.unansweredCount + smaller.unansweredCount,
               newAvgConfidence:
                 (larger.avgConfidence * larger.count +
                   smaller.avgConfidence * smaller.count) /
                 totalCount,
               newCentroid: mergedCentroid,
-              newLast24hCount: (larger.last24hCount ?? 0) + (smaller.last24hCount ?? 0),
+              newLast24hCount:
+                (larger.last24hCount ?? 0) + (smaller.last24hCount ?? 0),
             });
             merged.add(smaller._id);
           }
@@ -191,18 +120,19 @@ export const runClustering = internalAction({
           cluster.count === 0 ||
           now - cluster.lastUpdated > sixtyDaysMs
         ) {
-          await ctx.runMutation(internal.clustering.deleteCluster, {
+          await ctx.runMutation(internal.clusteringHelpers.deleteCluster, {
             clusterId: cluster._id,
           });
         }
       }
 
       // Reset last24hCount on all remaining clusters
-      const remaining = await ctx.runQuery(internal.clustering.getClustersForCourse, {
-        courseId: course._id,
-      });
+      const remaining = await ctx.runQuery(
+        internal.clusteringHelpers.getClustersForCourse,
+        { courseId: course._id }
+      );
       for (const cluster of remaining) {
-        await ctx.runMutation(internal.clustering.resetDailyCount, {
+        await ctx.runMutation(internal.clusteringHelpers.resetDailyCount, {
           clusterId: cluster._id,
         });
       }
@@ -216,7 +146,7 @@ export const labelUnlabeledClusters = internalAction({
   args: {},
   handler: async (ctx) => {
     const unlabeled = await ctx.runQuery(
-      internal.clustering.getUnlabeledClusters
+      internal.clusteringHelpers.getUnlabeledClusters
     );
 
     const BATCH_SIZE = 10;
@@ -254,7 +184,7 @@ export const labelUnlabeledClusters = internalAction({
             const data = await response.json();
             const label = data.content[0].text.trim();
 
-            await ctx.runMutation(internal.clustering.setLabel, {
+            await ctx.runMutation(internal.clusteringHelpers.setLabel, {
               clusterId: cluster._id,
               label,
             });
@@ -266,77 +196,3 @@ export const labelUnlabeledClusters = internalAction({
     }
   },
 });
-
-// ── Internal helpers ──────────────────────────────────────────────
-
-export const getClustersForCourse = internalQuery({
-  args: { courseId: v.id("courses") },
-  handler: async (ctx, args) => {
-    return await ctx.db
-      .query("queryClusters")
-      .withIndex("by_course", (q) => q.eq("courseId", args.courseId))
-      .collect();
-  },
-});
-
-export const getUnlabeledClusters = internalQuery({
-  args: {},
-  handler: async (ctx) => {
-    const all = await ctx.db.query("queryClusters").collect();
-    return all.filter((c) => c.isLabeled !== true);
-  },
-});
-
-export const setLabel = internalMutation({
-  args: {
-    clusterId: v.id("queryClusters"),
-    label: v.string(),
-  },
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.clusterId, {
-      label: args.label,
-      isLabeled: true,
-      lastUpdated: Date.now(),
-    });
-  },
-});
-
-export const mergeClusters = internalMutation({
-  args: {
-    keepId: v.id("queryClusters"),
-    deleteId: v.id("queryClusters"),
-    newCount: v.number(),
-    newAnsweredCount: v.number(),
-    newUnansweredCount: v.number(),
-    newAvgConfidence: v.number(),
-    newCentroid: v.array(v.float64()),
-    newLast24hCount: v.number(),
-  },
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.keepId, {
-      count: args.newCount,
-      answeredCount: args.newAnsweredCount,
-      unansweredCount: args.newUnansweredCount,
-      avgConfidence: args.newAvgConfidence,
-      centroidEmbedding: args.newCentroid,
-      last24hCount: args.newLast24hCount,
-      lastUpdated: Date.now(),
-    });
-    await ctx.db.delete(args.deleteId);
-  },
-});
-
-export const deleteCluster = internalMutation({
-  args: { clusterId: v.id("queryClusters") },
-  handler: async (ctx, args) => {
-    await ctx.db.delete(args.clusterId);
-  },
-});
-
-export const resetDailyCount = internalMutation({
-  args: { clusterId: v.id("queryClusters") },
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.clusterId, { last24hCount: 0 });
-  },
-});
-

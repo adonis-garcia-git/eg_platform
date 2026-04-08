@@ -9,9 +9,10 @@ interface ChatInputProps {
   onChange: (value: string) => void;
   onSubmit: () => void;
   isLoading: boolean;
+  disabled?: boolean;
 }
 
-export function ChatInput({ value, onChange, onSubmit, isLoading }: ChatInputProps) {
+export function ChatInput({ value, onChange, onSubmit, isLoading, disabled }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const adjustHeight = useCallback(() => {
@@ -67,13 +68,13 @@ export function ChatInput({ value, onChange, onSubmit, isLoading }: ChatInputPro
             aria-label="Ask a question about your course"
             rows={1}
             className="flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
-            disabled={isLoading}
+            disabled={isLoading || disabled}
           />
           <Button
             size="icon"
             className="h-8 w-8 shrink-0 rounded-full"
             onClick={handleClick}
-            disabled={!value.trim() || isLoading}
+            disabled={!value.trim() || isLoading || disabled}
             aria-label="Send message"
           >
             <ArrowUp className="h-4 w-4" />

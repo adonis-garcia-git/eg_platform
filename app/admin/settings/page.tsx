@@ -328,7 +328,7 @@ export default function SettingsPage() {
                 </div>
               )}
               {course.reembedStatus === "complete" && (
-                <p className="mt-2 text-xs text-green-600">
+                <p className="mt-2 text-xs text-green-600 dark:text-green-400">
                   Re-embedding complete
                 </p>
               )}

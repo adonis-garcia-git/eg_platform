@@ -32,7 +32,7 @@ const kpiConfig = [
     key: "answerRate" as const,
     label: "Answer Rate",
     icon: CheckCircle,
-    format: (v: number) => `${Math.round(v * 100)}%`,
+    format: (v: number) => `${v}%`,
   },
   {
     key: "avgConfidence" as const,

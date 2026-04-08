@@ -10,7 +10,7 @@ export default clerkMiddleware(async (auth, req) => {
       (sessionClaims?.metadata as { role?: string } | undefined)?.role !==
       "admin"
     ) {
-      return Response.redirect(new URL("/sign-in", req.url));
+      return Response.redirect(new URL("/?unauthorized=true", req.url));
     }
   }
 });

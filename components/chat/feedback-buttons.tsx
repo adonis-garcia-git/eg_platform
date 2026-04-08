@@ -7,6 +7,7 @@ import { useChatContext } from "@/components/chat/chat-provider";
 import { Button } from "@/components/ui/button";
 import { ThumbsUp, ThumbsDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import type { Id } from "@/convex/_generated/dataModel";
 
 interface FeedbackButtonsProps {
@@ -31,17 +32,21 @@ export function FeedbackButtons({
   const handleVote = useCallback(
     async (vote: "up" | "down") => {
       if (!courseId) return;
-      await submitFeedback({
-        messageId,
-        conversationId,
-        courseId,
-        vote,
-        sessionId,
-      });
-      if (vote === "down") {
-        setShowComment(true);
-      } else {
-        setShowComment(false);
+      try {
+        await submitFeedback({
+          messageId,
+          conversationId,
+          courseId,
+          vote,
+          sessionId,
+        });
+        if (vote === "down") {
+          setShowComment(true);
+        } else {
+          setShowComment(false);
+        }
+      } catch {
+        toast.error("Failed to submit feedback");
       }
     },
     [courseId, messageId, conversationId, sessionId, submitFeedback]
@@ -50,17 +55,22 @@ export function FeedbackButtons({
   const handleCommentSubmit = useCallback(async () => {
     if (!courseId || !comment.trim()) return;
     setSubmitting(true);
-    await submitFeedback({
-      messageId,
-      conversationId,
-      courseId,
-      vote: "down",
-      comment: comment.trim(),
-      sessionId,
-    });
-    setSubmitting(false);
-    setShowComment(false);
-    setComment("");
+    try {
+      await submitFeedback({
+        messageId,
+        conversationId,
+        courseId,
+        vote: "down",
+        comment: comment.trim(),
+        sessionId,
+      });
+      setShowComment(false);
+      setComment("");
+    } catch {
+      toast.error("Failed to submit feedback");
+    } finally {
+      setSubmitting(false);
+    }
   }, [courseId, messageId, conversationId, sessionId, comment, submitFeedback]);
 
   return (
@@ -103,6 +113,7 @@ export function FeedbackButtons({
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder="What was wrong? (optional)"
+            maxLength={500}
             rows={2}
             className="flex-1 resize-none rounded-md border bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary/20"
           />

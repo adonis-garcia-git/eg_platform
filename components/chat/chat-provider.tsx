@@ -17,6 +17,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 interface ChatContextValue {
   sessionId: string;
   courseId: Id<"courses"> | null;
+  courseLoading: boolean;
   conversationId: Id<"conversations"> | null;
   setConversationId: (id: Id<"conversations">) => void;
 }
@@ -36,6 +37,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     useState<Id<"conversations"> | null>(null);
 
   const activeCourse = useQuery(api.courses.getActive);
+  const courseLoading = activeCourse === undefined;
   const courseId = activeCourse?._id ?? null;
 
   // Sync conversationId from URL params
@@ -49,8 +51,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ sessionId, courseId, conversationId, setConversationId }),
-    [sessionId, courseId, conversationId]
+    () => ({ sessionId, courseId, courseLoading, conversationId, setConversationId }),
+    [sessionId, courseId, courseLoading, conversationId]
   );
 
   if (!sessionId) return null;

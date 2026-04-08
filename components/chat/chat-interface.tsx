@@ -9,16 +9,18 @@ import { ChatInput } from "@/components/chat/chat-input";
 import { ChatMessageList } from "@/components/chat/chat-message-list";
 import { ChatEmptyState } from "@/components/chat/chat-empty-state";
 import { ChatSkeleton } from "@/components/chat/chat-skeleton";
+import { AlertTriangle } from "lucide-react";
 import type { UIMessage } from "ai";
 import type { Id } from "@/convex/_generated/dataModel";
 
 export function ChatInterface() {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { sessionId, courseId, conversationId, setConversationId } =
+  const { sessionId, courseId, courseLoading, conversationId, setConversationId } =
     useChatContext();
   const createConversation = useMutation(api.conversations.create);
   const [inputValue, setInputValue] = useState("");
   const [rateLimitMessage, setRateLimitMessage] = useState<string | null>(null);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
 
   // Load existing messages when viewing a conversation
   const existingMessages = useQuery(
@@ -26,17 +28,8 @@ export function ChatInterface() {
     conversationId ? { conversationId } : "skip"
   );
 
-  const initialMessages: UIMessage[] | undefined = existingMessages?.map(
-    (msg: { _id: string; role: "user" | "assistant"; content: string }) => ({
-      id: msg._id,
-      role: msg.role,
-      parts: [{ type: "text" as const, text: msg.content }],
-    })
-  );
-
-  const { messages, sendMessage, status } = useChat({
+  const { messages, setMessages, sendMessage, status } = useChat({
     id: conversationId ?? undefined,
-    messages: initialMessages,
     onError: (error) => {
       // Handle rate limit errors
       if (error.message?.includes("429") || error.message?.includes("daily question limit")) {
@@ -46,6 +39,26 @@ export function ChatInterface() {
       }
     },
   });
+
+  // Sync existing messages from Convex into useChat when they load
+  useEffect(() => {
+    if (existingMessages && !historyLoaded) {
+      const uiMessages: UIMessage[] = existingMessages.map(
+        (msg: { _id: string; role: "user" | "assistant"; content: string }) => ({
+          id: msg._id,
+          role: msg.role,
+          parts: [{ type: "text" as const, text: msg.content }],
+        })
+      );
+      setMessages(uiMessages);
+      setHistoryLoaded(true);
+    }
+  }, [existingMessages, historyLoaded, setMessages]);
+
+  // Reset historyLoaded when conversation changes
+  useEffect(() => {
+    setHistoryLoaded(false);
+  }, [conversationId]);
 
   // Auto-scroll on new messages
   useEffect(() => {
@@ -70,7 +83,7 @@ export function ChatInterface() {
           courseId,
           sessionId,
         });
-        setConversationId(convId);
+        // Push URL before send for UX
         window.history.pushState(null, "", `/chat/${convId}`);
       }
 
@@ -79,6 +92,11 @@ export function ChatInterface() {
         { text },
         { body: { courseId, conversationId: convId, sessionId } }
       );
+
+      // Set conversationId AFTER sendMessage to avoid remount race condition
+      if (!conversationId) {
+        setConversationId(convId);
+      }
     },
     [
       courseId,
@@ -103,9 +121,16 @@ export function ChatInterface() {
 
   const isLoadingHistory = conversationId !== null && existingMessages === undefined;
   const isEmpty = messages.length === 0;
+  const noCourse = !courseLoading && !courseId;
 
   return (
-    <div key={conversationId ?? "new"} className="flex h-full flex-col">
+    <div className="flex h-full flex-col">
+      {noCourse && (
+        <div className="mx-4 mt-2 flex items-center gap-2 rounded-lg border border-yellow-500/50 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-700 dark:text-yellow-400">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          No active course found. Chat is disabled until an admin activates a course.
+        </div>
+      )}
       {rateLimitMessage && (
         <div className="mx-4 mt-2 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {rateLimitMessage}
@@ -134,6 +159,7 @@ export function ChatInterface() {
         onChange={setInputValue}
         onSubmit={onSubmit}
         isLoading={status === "submitted" || status === "streaming"}
+        disabled={noCourse}
       />
     </div>
   );

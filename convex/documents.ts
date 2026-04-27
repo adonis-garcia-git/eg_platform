@@ -6,6 +6,7 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
+import { requireAdmin } from "./authHelpers";
 
 // ── Public Queries ────────────────────────────────────────────
 
@@ -55,6 +56,7 @@ export const listByStatus = query({
 export const generateUploadUrl = mutation({
   args: {},
   handler: async (ctx) => {
+    await requireAdmin(ctx);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -70,6 +72,7 @@ export const create = mutation({
     uploadedBy: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const now = Date.now();
     const documentId = await ctx.db.insert("documents", {
       courseId: args.courseId,
@@ -99,6 +102,7 @@ export const remove = mutation({
     documentId: v.id("documents"),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const doc = await ctx.db.get(args.documentId);
     if (!doc) {
       throw new Error("Document not found");
@@ -125,6 +129,35 @@ export const remove = mutation({
       internal.cache.invalidateByCourse,
       { courseId: doc.courseId }
     );
+  },
+});
+
+export const retryProcessing = mutation({
+  args: { documentId: v.id("documents") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const doc = await ctx.db.get(args.documentId);
+    if (!doc) throw new Error("Document not found");
+
+    // Wipe any partial chunks from a previous failed run
+    const existing = await ctx.db
+      .query("chunks")
+      .withIndex("by_document", (q) => q.eq("documentId", args.documentId))
+      .collect();
+    for (const chunk of existing) {
+      await ctx.db.delete(chunk._id);
+    }
+
+    await ctx.db.patch(args.documentId, {
+      status: "processing",
+      chunkCount: 0,
+      errorMessage: undefined,
+      updatedAt: Date.now(),
+    });
+
+    await ctx.scheduler.runAfter(0, internal.ingest.processDocument, {
+      documentId: args.documentId,
+    });
   },
 });
 
@@ -171,6 +204,21 @@ export const listByCourse = internalQuery({
 });
 
 // ── Internal Mutations (for use by actions) ───────────────────
+
+export const setExtractionPreview = internalMutation({
+  args: {
+    id: v.id("documents"),
+    preview: v.string(),
+    charCount: v.number(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.id, {
+      extractedTextPreview: args.preview,
+      extractedCharCount: args.charCount,
+      updatedAt: Date.now(),
+    });
+  },
+});
 
 export const updateStatus = internalMutation({
   args: {

@@ -83,13 +83,19 @@ export function formatChunksForPrompt(chunks: ChunkForPrompt[]): string {
 
 export function buildSystemPrompt(
   chunks: ChunkForPrompt[],
-  confidenceLevel: ConfidenceLevel
+  confidenceLevel: ConfidenceLevel,
+  additionalInstructions?: string
 ): string {
   const retrievedChunks = formatChunksForPrompt(chunks);
   const confidenceNote = CONFIDENCE_NOTES[confidenceLevel];
 
-  return SYSTEM_PROMPT_TEMPLATE.replace("{retrieved_chunks}", retrievedChunks).replace(
-    "{confidence_note}",
-    confidenceNote
-  );
+  const base = SYSTEM_PROMPT_TEMPLATE.replace(
+    "{retrieved_chunks}",
+    retrievedChunks
+  ).replace("{confidence_note}", confidenceNote);
+
+  const trimmed = additionalInstructions?.trim();
+  if (!trimmed) return base;
+
+  return `## ADDITIONAL INSTRUCTIONS FROM COURSE STAFF\n${trimmed}\n\n${base}`;
 }

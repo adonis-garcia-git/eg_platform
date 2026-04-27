@@ -16,13 +16,18 @@ import {
   PROMPT_VERSION,
   QUERY_REFORMULATION_PROMPT,
 } from "@/lib/rag/prompt";
+import {
+  MODELS,
+  FALLBACK_PHRASE,
+  DEFAULT_MAX_QUERIES_PER_DAY,
+} from "@/lib/constants";
+import { getServerEnv } from "@/lib/env";
+import { withModelFallback } from "@/lib/rag/model-fallback";
 import type { Id } from "@/convex/_generated/dataModel";
 import * as Sentry from "@sentry/nextjs";
 
-export const runtime = "edge";
-export const maxDuration = 60;
-
-const MAX_QUERIES_PER_DAY = 50;
+export const runtime = "nodejs";
+export const maxDuration = 300;
 
 // AI SDK v6 UIMessage format
 const uiMessageSchema = z.object({
@@ -47,8 +52,6 @@ const requestSchema = z.object({
   messageId: z.string().optional(),
 });
 
-const FALLBACK_PHRASE = "I couldn't find this in the course materials";
-
 const FOLLOW_UP_REGEX = /\nFOLLOW_UP_SUGGESTIONS:\s*(.+)$/;
 
 function stripFollowUpSuggestions(text: string): string {
@@ -70,7 +73,7 @@ async function embedQueryEdge(query: string): Promise<number[]> {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "qwen/qwen3-embedding-8b",
+      model: MODELS.embedding,
       input:
         "Instruct: Given a student question about a university course, retrieve relevant passages\nQuery: " +
         query,
@@ -88,7 +91,8 @@ async function embedQueryEdge(query: string): Promise<number[]> {
 }
 
 async function reformulateQuery(
-  messages: z.infer<typeof uiMessageSchema>[]
+  messages: z.infer<typeof uiMessageSchema>[],
+  utilityModel?: string
 ): Promise<string | null> {
   if (messages.length <= 1) return null;
 
@@ -100,15 +104,17 @@ async function reformulateQuery(
   const lastMessage = getTextFromUIMessage(lastSix[lastSix.length - 1]);
 
   try {
-    const result = await generateText({
-      model: anthropic("claude-haiku-4-5-20251001"),
-      prompt: QUERY_REFORMULATION_PROMPT.replace(
-        "{chat_history}",
-        chatHistory
-      ).replace("{last_message}", lastMessage),
-      temperature: 0,
-      maxOutputTokens: 200,
-    });
+    const result = await withModelFallback("utility", utilityModel, (modelId) =>
+      generateText({
+        model: anthropic(modelId),
+        prompt: QUERY_REFORMULATION_PROMPT.replace(
+          "{chat_history}",
+          chatHistory
+        ).replace("{last_message}", lastMessage),
+        temperature: 0,
+        maxOutputTokens: 200,
+      })
+    );
     return result.text.trim();
   } catch {
     return null;
@@ -117,6 +123,24 @@ async function reformulateQuery(
 
 export async function POST(req: Request) {
   try {
+  // ── Env validation (surfaced as JSON instead of opaque 500) ─
+  getServerEnv();
+
+  // ── Origin check ───────────────────────────────────────────
+  const expectedOrigin = process.env.APP_ORIGIN;
+  if (expectedOrigin) {
+    const origin = req.headers.get("origin");
+    const referer = req.headers.get("referer");
+    const matchesOrigin = origin === expectedOrigin;
+    const matchesReferer = referer?.startsWith(expectedOrigin) ?? false;
+    if (!matchesOrigin && !matchesReferer) {
+      return new Response(JSON.stringify({ error: "Forbidden origin" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+  }
+
   const body = await req.json();
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
@@ -131,17 +155,26 @@ export async function POST(req: Request) {
   const client = new ConvexHttpClient(convexUrl);
   const convId = conversationId as Id<"conversations">;
 
-  // ── Rate limiting ──────────────────────────────────────────
+  // ── Per-course rate limit (falls back to default) ──────────
+  const course = await client.query(api.courses.getById, {
+    courseId: courseId as Id<"courses">,
+  });
+  const maxPerDay =
+    course?.settings?.maxQueriesPerDay ?? DEFAULT_MAX_QUERIES_PER_DAY;
+
+  // Course-configured model overrides (fall back to lib/constants defaults).
+  const answerModel = course?.settings?.answerModel ?? MODELS.answer;
+  const utilityModel = course?.settings?.utilityModel ?? MODELS.utility;
+
   const rateLimit = await client.mutation(api.rateLimits.checkAndIncrement, {
     sessionId,
-    maxPerDay: MAX_QUERIES_PER_DAY,
+    maxPerDay,
   });
 
   if (!rateLimit.allowed) {
     return new Response(
       JSON.stringify({
-        error:
-          "You've reached the daily question limit (50 questions per day). Please try again tomorrow!",
+        error: `You've reached the daily question limit (${maxPerDay} questions per day). Please try again tomorrow!`,
       }),
       {
         status: 429,
@@ -175,7 +208,7 @@ export async function POST(req: Request) {
       role: "assistant",
       content: cached.responseText,
       metadata: {
-        model: "claude-sonnet-4-5-20250414",
+        model: answerModel,
         promptVersion: PROMPT_VERSION,
         inputTokens: 0,
         outputTokens: 0,
@@ -210,7 +243,7 @@ export async function POST(req: Request) {
   let searchQuery = lastUserText;
 
   if (messages.length > 1) {
-    const standaloneQuestion = await reformulateQuery(messages);
+    const standaloneQuestion = await reformulateQuery(messages, utilityModel);
     if (standaloneQuestion) {
       searchQuery = standaloneQuestion;
     }
@@ -224,11 +257,20 @@ export async function POST(req: Request) {
       searchQuery,
       courseId as Id<"courses">,
       convexUrl,
-      precomputed
+      precomputed,
+      {
+        topK: course?.settings?.topK,
+        similarityThreshold: course?.settings?.similarityThreshold,
+        utilityModel,
+      }
     );
 
-  // Build system prompt
-  const system = buildSystemPrompt(chunks, confidenceLevel);
+  // Build system prompt (course-staff instructions, if any, are prepended)
+  const system = buildSystemPrompt(
+    chunks,
+    confidenceLevel,
+    course?.settings?.systemPrompt
+  );
 
   // Convert UIMessages to model messages for streamText
   const modelMessages = await convertToModelMessages(
@@ -237,7 +279,7 @@ export async function POST(req: Request) {
 
   // Stream response
   const result = streamText({
-    model: anthropic("claude-sonnet-4-5-20250414"),
+    model: anthropic(answerModel),
     system,
     messages: modelMessages,
     temperature: 0,
@@ -278,7 +320,7 @@ export async function POST(req: Request) {
         content: text, // Save full text including follow-up suggestions
         sources: sources.length > 0 ? sources : undefined,
         metadata: {
-          model: "claude-sonnet-4-5-20250414",
+          model: answerModel,
           promptVersion: PROMPT_VERSION,
           inputTokens: usage.inputTokens ?? 0,
           outputTokens: usage.outputTokens ?? 0,
@@ -315,12 +357,14 @@ export async function POST(req: Request) {
 
       // Generate title for new conversations (non-blocking)
       if (messages.length === 1) {
-        generateText({
-          model: anthropic("claude-haiku-4-5-20251001"),
-          prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
-          temperature: 0,
-          maxOutputTokens: 30,
-        })
+        withModelFallback("utility", utilityModel, (modelId) =>
+          generateText({
+            model: anthropic(modelId),
+            prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
+            temperature: 0,
+            maxOutputTokens: 30,
+          })
+        )
           .then(async (result) => {
             const title = result.text.trim().replace(/^["']|["']$/g, "");
             if (title) {
@@ -343,9 +387,12 @@ export async function POST(req: Request) {
 
   } catch (error) {
     Sentry.captureException(error);
-    return new Response(
-      JSON.stringify({ error: "An unexpected error occurred" }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+    const message =
+      error instanceof Error ? error.message : "An unexpected error occurred";
+    console.error("[/api/chat] error:", error);
+    return new Response(JSON.stringify({ error: message }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 }

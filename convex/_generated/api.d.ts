@@ -9,6 +9,7 @@
  */
 
 import type * as analytics from "../analytics.js";
+import type * as authHelpers from "../authHelpers.js";
 import type * as cache from "../cache.js";
 import type * as chunks from "../chunks.js";
 import type * as clustering from "../clustering.js";
@@ -35,6 +36,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   analytics: typeof analytics;
+  authHelpers: typeof authHelpers;
   cache: typeof cache;
   chunks: typeof chunks;
   clustering: typeof clustering;

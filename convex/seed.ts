@@ -23,7 +23,7 @@ export const seedCourse = mutation({
         maxQueriesPerDay: 50,
         systemPrompt: "",
         topK: 8,
-        similarityThreshold: 0.7,
+        similarityThreshold: 0.4,
         embeddingModel: "qwen3-embedding-8b",
         embeddingDimensions: 1536,
       },

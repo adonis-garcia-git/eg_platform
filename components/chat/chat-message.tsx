@@ -38,9 +38,14 @@ function parseSuggestions(text: string): {
 interface ChatMessageProps {
   message: UIMessage;
   onSuggestionClick?: (suggestion: string) => void;
+  isPersisted?: boolean;
 }
 
-export function ChatMessage({ message, onSuggestionClick }: ChatMessageProps) {
+export function ChatMessage({
+  message,
+  onSuggestionClick,
+  isPersisted = false,
+}: ChatMessageProps) {
   const content = getTextContent(message);
   const { conversationId } = useChatContext();
 
@@ -59,9 +64,10 @@ export function ChatMessage({ message, onSuggestionClick }: ChatMessageProps) {
     );
   }
 
-  // Check if this message has a valid Convex ID (persisted, not streaming)
-  const isPersistedMessage =
-    conversationId && message.id && !message.id.startsWith("msg-");
+  // Show feedback only when the message has been persisted to Convex —
+  // determined by the parent matching message.id against the live list of
+  // Convex doc _ids. AI SDK's client-generated IDs are not valid v.id().
+  const isPersistedMessage = conversationId && isPersisted;
 
   const { cleanedContent, suggestions } = parseSuggestions(content);
 

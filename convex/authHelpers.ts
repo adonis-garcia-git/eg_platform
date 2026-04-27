@@ -1,0 +1,46 @@
+import { ConvexError } from "convex/values";
+import type { QueryCtx, MutationCtx, ActionCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+
+type AnyCtx = QueryCtx | MutationCtx | ActionCtx;
+
+async function getCurrentClerkId(ctx: AnyCtx): Promise<string> {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) {
+    throw new ConvexError("Unauthenticated");
+  }
+  return identity.subject;
+}
+
+/**
+ * Throws ConvexError("Forbidden") unless the caller is signed in via Clerk
+ * and has role "admin" or "superadmin" in the users table.
+ * Use from public mutations/queries that should only be admin-callable.
+ */
+export async function requireAdmin(
+  ctx: QueryCtx | MutationCtx
+): Promise<{ clerkId: string; userId: string }> {
+  const clerkId = await getCurrentClerkId(ctx);
+  const user = await ctx.db
+    .query("users")
+    .withIndex("by_clerk_id", (q) => q.eq("clerkId", clerkId))
+    .unique();
+  if (!user || (user.role !== "admin" && user.role !== "superadmin")) {
+    throw new ConvexError("Forbidden");
+  }
+  return { clerkId, userId: user._id };
+}
+
+/** Action-context variant: looks up the user via an internal query. */
+export async function requireAdminAction(
+  ctx: ActionCtx
+): Promise<{ clerkId: string }> {
+  const clerkId = await getCurrentClerkId(ctx);
+  const user = await ctx.runQuery(internal.users.getByClerkIdInternal, {
+    clerkId,
+  });
+  if (!user || (user.role !== "admin" && user.role !== "superadmin")) {
+    throw new ConvexError("Forbidden");
+  }
+  return { clerkId };
+}

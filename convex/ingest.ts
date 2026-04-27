@@ -7,11 +7,12 @@ import type { Id } from "./_generated/dataModel";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import pdfParse from "pdf-parse";
 import * as mammoth from "mammoth";
+import { MODELS, RAG_CONFIG } from "../lib/constants";
 
-const CHUNK_SIZE = 1000;
-const CHUNK_OVERLAP = 150;
-const EMBEDDING_MODEL = "qwen/qwen3-embedding-8b";
-const EMBEDDING_DIMENSIONS = 1536;
+const CHUNK_SIZE = RAG_CONFIG.chunkSize;
+const CHUNK_OVERLAP = RAG_CONFIG.chunkOverlap;
+const EMBEDDING_MODEL = MODELS.embedding;
+const EMBEDDING_DIMENSIONS = RAG_CONFIG.embeddingDimensions;
 const EMBEDDING_BATCH_SIZE = 20;
 const CHUNK_STORE_BATCH_SIZE = 50;
 const CONTEXT_SUMMARY_BATCH_SIZE = 5;
@@ -112,7 +113,7 @@ ${chunkText}`;
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "claude-haiku-4-5-20251001",
+      model: MODELS.utility,
       max_tokens: 150,
       temperature: 0,
       messages: [{ role: "user", content: prompt }],
@@ -190,6 +191,13 @@ export const processDocument = internalAction({
       if (!text.trim()) {
         throw new Error("No text content could be extracted from the file");
       }
+
+      // Persist a preview so admins can verify extraction worked
+      await ctx.runMutation(internal.documents.setExtractionPreview, {
+        id: args.documentId,
+        preview: text.slice(0, 2000),
+        charCount: text.length,
+      });
 
       // Split text into chunks
       const chunkTexts = await splitText(text);

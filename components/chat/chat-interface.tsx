@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useCallback, useState } from "react";
+import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -59,6 +59,24 @@ export function ChatInterface() {
   useEffect(() => {
     setHistoryLoaded(false);
   }, [conversationId]);
+
+  // After a stream finishes, force a re-sync from Convex so AI SDK's
+  // client-generated message IDs get replaced with real Convex doc _ids.
+  // Without this, feedback buttons can't find the message in Convex.
+  useEffect(() => {
+    if (status === "ready" && conversationId) {
+      setHistoryLoaded(false);
+    }
+  }, [status, conversationId]);
+
+  // Set of Convex-persisted message IDs — used to gate FeedbackButtons.
+  const persistedIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (existingMessages) {
+      for (const msg of existingMessages) ids.add(msg._id);
+    }
+    return ids;
+  }, [existingMessages]);
 
   // Auto-scroll on new messages
   useEffect(() => {
@@ -151,6 +169,7 @@ export function ChatInterface() {
             messages={messages}
             status={status}
             onSuggestionClick={handleSuggestionClick}
+            persistedIds={persistedIds}
           />
         )}
       </div>

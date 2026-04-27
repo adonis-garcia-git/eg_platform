@@ -1,5 +1,6 @@
 import { query } from "./_generated/server";
 import { v } from "convex/values";
+import { requireAdmin } from "./authHelpers";
 
 // ── Helper: collect assistant messages for a course in a time range ───
 
@@ -40,6 +41,7 @@ export const getOverviewStats = query({
     to: v.number(),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const { courseId, from, to } = args;
 
     const messages = await getAssistantMessagesInRange(ctx, courseId, from, to);
@@ -101,6 +103,7 @@ export const getQueryVolume = query({
     to: v.number(),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const { courseId, from, to } = args;
 
     const messages = await getAssistantMessagesInRange(ctx, courseId, from, to);
@@ -141,6 +144,7 @@ export const getTrendingClusters = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const limit = args.limit ?? 10;
 
     const clusters = await ctx.db
@@ -176,6 +180,7 @@ export const getTopicDistribution = query({
     courseId: v.id("courses"),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const clusters = await ctx.db
       .query("queryClusters")
       .withIndex("by_course", (q) => q.eq("courseId", args.courseId))
@@ -208,6 +213,7 @@ export const getUnansweredQueue = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const limit = args.limit ?? 10;
 
     const clusters = await ctx.db
@@ -237,6 +243,7 @@ export const getClusterList = query({
     courseId: v.id("courses"),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const clusters = await ctx.db
       .query("queryClusters")
       .withIndex("by_course", (q) => q.eq("courseId", args.courseId))
@@ -259,6 +266,7 @@ export const getClusterDetail = query({
     clusterId: v.id("queryClusters"),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     return await ctx.db.get(args.clusterId);
   },
 });
@@ -270,6 +278,7 @@ export const getFeedbackStats = query({
     courseId: v.id("courses"),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const positives = await ctx.db
       .query("feedback")
       .withIndex("by_course_vote", (q) =>
@@ -291,5 +300,124 @@ export const getFeedbackStats = query({
       total > 0 ? Math.round((positive / total) * 100) : 0;
 
     return { positive, negative, total, satisfactionPercent };
+  },
+});
+
+// ── 9. getDocumentUsage ──────────────────────────────────────────────
+
+export const getDocumentUsage = query({
+  args: {
+    courseId: v.id("courses"),
+    from: v.number(),
+    to: v.number(),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const messages = await getAssistantMessagesInRange(
+      ctx,
+      args.courseId,
+      args.from,
+      args.to
+    );
+
+    const counts = new Map<string, { documentId: string; count: number }>();
+    for (const msg of messages) {
+      const sources = msg.sources as
+        | Array<{ documentId: string; documentTitle?: string }>
+        | undefined;
+      if (!sources) continue;
+      const seenInThisMessage = new Set<string>();
+      for (const src of sources) {
+        if (seenInThisMessage.has(src.documentId)) continue;
+        seenInThisMessage.add(src.documentId);
+        const entry = counts.get(src.documentId) ?? {
+          documentId: src.documentId,
+          count: 0,
+        };
+        entry.count += 1;
+        counts.set(src.documentId, entry);
+      }
+    }
+
+    const entries = Array.from(counts.values()).sort(
+      (a, b) => b.count - a.count
+    );
+
+    // Resolve titles
+    const enriched = await Promise.all(
+      entries.map(async (e) => {
+        const doc = await ctx.db.get(e.documentId as never);
+        return {
+          documentId: e.documentId,
+          title:
+            (doc as unknown as { title?: string } | null)?.title ??
+            "Unknown document",
+          count: e.count,
+        };
+      })
+    );
+
+    return enriched;
+  },
+});
+
+// ── 10. getRecentNegativeFeedback ────────────────────────────────────
+
+export const getRecentNegativeFeedback = query({
+  args: {
+    courseId: v.id("courses"),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const limit = args.limit ?? 10;
+    const negatives = await ctx.db
+      .query("feedback")
+      .withIndex("by_course_vote", (q) =>
+        q.eq("courseId", args.courseId).eq("vote", "down")
+      )
+      .collect();
+
+    negatives.sort((a, b) => b.createdAt - a.createdAt);
+    const recent = negatives.slice(0, limit);
+
+    const enriched = await Promise.all(
+      recent.map(async (fb) => {
+        const message = await ctx.db.get(fb.messageId);
+        const conv = await ctx.db.get(fb.conversationId);
+
+        // Look up the user message that triggered this assistant response
+        let questionText: string | undefined;
+        if (conv) {
+          const convMessages = await ctx.db
+            .query("messages")
+            .withIndex("by_conversation_created", (q) =>
+              q.eq("conversationId", conv._id)
+            )
+            .collect();
+          const idx = convMessages.findIndex((m) => m._id === fb.messageId);
+          if (idx > 0) {
+            for (let i = idx - 1; i >= 0; i--) {
+              if (convMessages[i].role === "user") {
+                questionText = convMessages[i].content;
+                break;
+              }
+            }
+          }
+        }
+
+        return {
+          _id: fb._id,
+          createdAt: fb.createdAt,
+          comment: fb.comment,
+          question: questionText,
+          assistantSnippet: message?.content?.slice(0, 240),
+        };
+      })
+    );
+
+    return enriched;
   },
 });

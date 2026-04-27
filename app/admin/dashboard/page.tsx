@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,10 +14,15 @@ import {
 import { TrendingQuestions } from "@/components/admin/trending-questions";
 import { TopicDistributionChart } from "@/components/admin/topic-distribution-chart";
 import { UnansweredQueue } from "@/components/admin/unanswered-queue";
+import { FeedbackSummaryCard } from "@/components/admin/feedback-summary-card";
+import { DocumentUsageCard } from "@/components/admin/document-usage-card";
+import { RecentNegativeFeedback } from "@/components/admin/recent-negative-feedback";
 
 export default function DashboardPage() {
   const [rangePreset, setRangePreset] = useState<RangePreset>("30d");
-  const { from, to } = getDateRange(rangePreset);
+  // Stabilize from/to so Convex useQuery doesn't re-subscribe on every render.
+  // Recomputed only when the user changes the preset.
+  const { from, to } = useMemo(() => getDateRange(rangePreset), [rangePreset]);
 
   const course = useQuery(api.courses.getActive);
 
@@ -40,6 +45,18 @@ export default function DashboardPage() {
   const unanswered = useQuery(
     api.analytics.getUnansweredQueue,
     course ? { courseId: course._id } : "skip"
+  );
+  const feedbackStats = useQuery(
+    api.analytics.getFeedbackStats,
+    course ? { courseId: course._id } : "skip"
+  );
+  const documentUsage = useQuery(
+    api.analytics.getDocumentUsage,
+    course ? { courseId: course._id, from, to } : "skip"
+  );
+  const recentNegative = useQuery(
+    api.analytics.getRecentNegativeFeedback,
+    course ? { courseId: course._id, limit: 5 } : "skip"
   );
 
   // Loading state — course hasn't resolved yet
@@ -93,6 +110,13 @@ export default function DashboardPage() {
       </div>
 
       <UnansweredQueue data={unanswered} />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <FeedbackSummaryCard data={feedbackStats} />
+        <DocumentUsageCard data={documentUsage} />
+      </div>
+
+      <RecentNegativeFeedback data={recentNegative} />
     </div>
   );
 }

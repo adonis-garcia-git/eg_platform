@@ -40,6 +40,8 @@ export default function SettingsPage() {
   const [topK, setTopK] = useState(8);
   const [similarityThreshold, setSimilarityThreshold] = useState(0.7);
   const [maxQueriesPerDay, setMaxQueriesPerDay] = useState(50);
+  const [answerModel, setAnswerModel] = useState("");
+  const [utilityModel, setUtilityModel] = useState("");
   const [isDirty, setIsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
@@ -52,6 +54,8 @@ export default function SettingsPage() {
       setTopK(course.settings.topK);
       setSimilarityThreshold(course.settings.similarityThreshold);
       setMaxQueriesPerDay(course.settings.maxQueriesPerDay);
+      setAnswerModel(course.settings.answerModel ?? "");
+      setUtilityModel(course.settings.utilityModel ?? "");
       setIsDirty(false);
     }
     // Only re-sync when course identity changes, not on every reactive update
@@ -93,6 +97,8 @@ export default function SettingsPage() {
           maxQueriesPerDay,
           embeddingModel: course.settings.embeddingModel,
           embeddingDimensions: course.settings.embeddingDimensions,
+          answerModel: answerModel.trim() || undefined,
+          utilityModel: utilityModel.trim() || undefined,
         },
       });
       setIsDirty(false);
@@ -224,7 +230,7 @@ export default function SettingsPage() {
                 setSimilarityThreshold(val);
                 markDirty();
               }}
-              min={0.5}
+              min={0.3}
               max={1.0}
               step={0.05}
             />
@@ -254,6 +260,71 @@ export default function SettingsPage() {
               className="w-32"
             />
             <span className="text-muted-foreground text-sm">queries / day</span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Models */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Models</CardTitle>
+          <CardDescription>
+            Override the default Anthropic model IDs used for this course.
+            Leave blank to use the platform default. Embedding model is locked
+            at the schema level — changing it requires a full re-embed and a
+            developer.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <Label htmlFor="answerModel">Answer model (Claude Sonnet)</Label>
+            <Input
+              id="answerModel"
+              type="text"
+              placeholder="default: claude-sonnet-4-5-20250414"
+              value={answerModel}
+              onChange={(e) => {
+                setAnswerModel(e.target.value);
+                markDirty();
+              }}
+              className="mt-1 font-mono text-xs"
+            />
+          </div>
+          <div>
+            <Label htmlFor="utilityModel">
+              Utility model (Claude Haiku — used for reformulation, rerank, titles)
+            </Label>
+            <Input
+              id="utilityModel"
+              type="text"
+              placeholder="default: claude-haiku-4-5-20251001"
+              value={utilityModel}
+              onChange={(e) => {
+                setUtilityModel(e.target.value);
+                markDirty();
+              }}
+              className="mt-1 font-mono text-xs"
+            />
+          </div>
+          <div className="text-muted-foreground space-y-1 text-xs">
+            <p>
+              <span className="font-medium">Embedding model (read-only):</span>{" "}
+              <code>{course.settings.embeddingModel}</code> @{" "}
+              {course.settings.embeddingDimensions}d
+            </p>
+            <p>
+              If a model retires, the platform automatically falls back to a
+              previous Claude version. Check{" "}
+              <a
+                href="/api/health/models"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                /api/health/models
+              </a>{" "}
+              to verify each model is currently reachable.
+            </p>
           </div>
         </CardContent>
       </Card>

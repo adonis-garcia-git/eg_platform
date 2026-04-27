@@ -2,15 +2,24 @@ export const SITE_NAME = "EG Course Q&A Platform";
 
 export const PROMPT_VERSION = "1.1.0";
 
+export const MODELS = {
+  embedding: "qwen/qwen3-embedding-8b",
+  answer: "claude-sonnet-4-5-20250414",
+  utility: "claude-haiku-4-5-20251001",
+} as const;
+
 export const RAG_CONFIG = {
   chunkSize: 1000,
   chunkOverlap: 150,
   topK: 8,
   retrievalLimit: 10,
   rerankedTopK: 5,
-  multiQueryThreshold: 0.75,
-  similarityThreshold: 0.7,
-  embeddingModel: "qwen3-embedding-8b",
+  // Qwen3-Embedding-8B (instruction-tuned, MRL@1536) produces cosine
+  // similarities in the 0.3–0.65 range for relevant matches — much lower
+  // than OpenAI text-embedding-3. Floors below are calibrated for Qwen3.
+  multiQueryThreshold: 0.55,
+  similarityThreshold: 0.4,
+  embeddingModel: MODELS.embedding,
   embeddingDimensions: 1536,
   temperature: 0,
   maxTokens: 2048,
@@ -21,3 +30,7 @@ export const CONFIDENCE_THRESHOLDS = {
   medium: 0.6,
   low: 0,
 } as const;
+
+export const FALLBACK_PHRASE = "I couldn't find this in the course materials";
+
+export const DEFAULT_MAX_QUERIES_PER_DAY = 50;

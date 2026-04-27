@@ -5,10 +5,12 @@ import { api } from "@/convex/_generated/api";
 import {
   RAG_CONFIG,
   CONFIDENCE_THRESHOLDS,
+  MODELS,
 } from "@/lib/constants";
 import { QUERY_INSTRUCTION_PREFIX } from "@/lib/rag/embeddings";
 import { MULTI_QUERY_PROMPT, RERANK_PROMPT } from "@/lib/rag/prompt";
 import type { ConfidenceLevel } from "@/lib/rag/prompt";
+import { withModelFallback } from "@/lib/rag/model-fallback";
 import type { Id } from "@/convex/_generated/dataModel";
 
 export interface RetrievedChunk {
@@ -41,7 +43,7 @@ async function embedQueryEdge(query: string): Promise<number[]> {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "qwen/qwen3-embedding-8b",
+      model: MODELS.embedding,
       input: QUERY_INSTRUCTION_PREFIX + query,
       dimensions: RAG_CONFIG.embeddingDimensions,
     }),
@@ -62,14 +64,19 @@ function computeConfidenceLevel(score: number): ConfidenceLevel {
   return "low";
 }
 
-async function expandQuery(query: string): Promise<string[]> {
+async function expandQuery(
+  query: string,
+  utilityModel?: string
+): Promise<string[]> {
   try {
-    const result = await generateText({
-      model: anthropic("claude-haiku-4-5-20251001"),
-      prompt: MULTI_QUERY_PROMPT.replace("{question}", query),
-      temperature: 0,
-      maxOutputTokens: 200,
-    });
+    const result = await withModelFallback("utility", utilityModel, (modelId) =>
+      generateText({
+        model: anthropic(modelId),
+        prompt: MULTI_QUERY_PROMPT.replace("{question}", query),
+        temperature: 0,
+        maxOutputTokens: 200,
+      })
+    );
     return result.text
       .split("\n")
       .map((line) => line.trim())
@@ -110,7 +117,9 @@ function mergeByRRF(resultSets: RetrievedChunk[][]): RetrievedChunk[] {
 
 async function rerankChunks(
   query: string,
-  chunks: RetrievedChunk[]
+  chunks: RetrievedChunk[],
+  topK: number,
+  utilityModel?: string
 ): Promise<RetrievedChunk[]> {
   if (chunks.length <= 1) return chunks;
 
@@ -119,15 +128,17 @@ async function rerankChunks(
       .map((chunk, i) => `[${i + 1}] ${chunk.content.slice(0, 300)}`)
       .join("\n\n");
 
-    const result = await generateText({
-      model: anthropic("claude-haiku-4-5-20251001"),
-      prompt: RERANK_PROMPT.replace("{question}", query).replace(
-        "{passages_with_numbers}",
-        passagesWithNumbers
-      ),
-      temperature: 0,
-      maxOutputTokens: 100,
-    });
+    const result = await withModelFallback("utility", utilityModel, (modelId) =>
+      generateText({
+        model: anthropic(modelId),
+        prompt: RERANK_PROMPT.replace("{question}", query).replace(
+          "{passages_with_numbers}",
+          passagesWithNumbers
+        ),
+        temperature: 0,
+        maxOutputTokens: 100,
+      })
+    );
 
     const indices = result.text
       .trim()
@@ -135,7 +146,7 @@ async function rerankChunks(
       .map((s) => parseInt(s.trim(), 10) - 1)
       .filter((idx) => idx >= 0 && idx < chunks.length);
 
-    if (indices.length === 0) return chunks.slice(0, RAG_CONFIG.rerankedTopK);
+    if (indices.length === 0) return chunks.slice(0, topK);
 
     // De-duplicate indices while preserving order
     const seen = new Set<number>();
@@ -148,11 +159,11 @@ async function rerankChunks(
     }
 
     return uniqueIndices
-      .slice(0, RAG_CONFIG.rerankedTopK)
+      .slice(0, topK)
       .map((idx) => chunks[idx]);
   } catch {
     // Fallback to original order on parse failure
-    return chunks.slice(0, RAG_CONFIG.rerankedTopK);
+    return chunks.slice(0, topK);
   }
 }
 
@@ -170,7 +181,8 @@ type VectorSearchResult = {
 async function vectorSearch(
   client: ConvexHttpClient,
   embedding: number[],
-  courseId: Id<"courses">
+  courseId: Id<"courses">,
+  similarityThreshold: number
 ): Promise<RetrievedChunk[]> {
   const results: VectorSearchResult[] = await client.action(
     api.search.vectorSearch,
@@ -182,7 +194,7 @@ async function vectorSearch(
   );
 
   return results
-    .filter((r) => r._score >= RAG_CONFIG.similarityThreshold)
+    .filter((r) => r._score >= similarityThreshold)
     .map((r) => ({
       _id: r._id,
       _score: r._score,
@@ -195,19 +207,35 @@ async function vectorSearch(
     }));
 }
 
+export interface RetrieveOptions {
+  topK?: number;
+  similarityThreshold?: number;
+  utilityModel?: string;
+}
+
 export async function retrieveChunks(
   query: string,
   courseId: Id<"courses">,
   convexUrl: string,
-  precomputedEmbedding?: number[]
+  precomputedEmbedding?: number[],
+  options: RetrieveOptions = {}
 ): Promise<RetrievalResult> {
   const client = new ConvexHttpClient(convexUrl);
+  const topK = options.topK ?? RAG_CONFIG.rerankedTopK;
+  const similarityThreshold =
+    options.similarityThreshold ?? RAG_CONFIG.similarityThreshold;
+  const utilityModel = options.utilityModel;
 
   // Embed the query (or use precomputed)
   const queryEmbedding = precomputedEmbedding ?? (await embedQueryEdge(query));
 
   // Run initial vector search
-  let chunks = await vectorSearch(client, queryEmbedding, courseId);
+  let chunks = await vectorSearch(
+    client,
+    queryEmbedding,
+    courseId,
+    similarityThreshold
+  );
 
   // Check if best score is below multi-query threshold
   const bestScore =
@@ -215,7 +243,7 @@ export async function retrieveChunks(
 
   if (bestScore < RAG_CONFIG.multiQueryThreshold && chunks.length > 0) {
     // Expand query and search with variations
-    const alternativeQueries = await expandQuery(query);
+    const alternativeQueries = await expandQuery(query, utilityModel);
 
     if (alternativeQueries.length > 0) {
       // Embed all variations in parallel
@@ -225,7 +253,9 @@ export async function retrieveChunks(
 
       // Search all variations in parallel
       const altResults = await Promise.all(
-        altEmbeddings.map((emb) => vectorSearch(client, emb, courseId))
+        altEmbeddings.map((emb) =>
+          vectorSearch(client, emb, courseId, similarityThreshold)
+        )
       );
 
       // Merge via RRF (include original results)
@@ -235,7 +265,7 @@ export async function retrieveChunks(
 
   // Re-rank top chunks
   if (chunks.length > 1) {
-    chunks = await rerankChunks(query, chunks);
+    chunks = await rerankChunks(query, chunks, topK, utilityModel);
   }
 
   // Compute confidence

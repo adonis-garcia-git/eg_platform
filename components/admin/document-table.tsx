@@ -1,7 +1,13 @@
 "use client";
 
 import { formatDistanceToNow } from "date-fns";
-import { FileText, MoreHorizontal, Trash2 } from "lucide-react";
+import {
+  Eye,
+  FileText,
+  MoreHorizontal,
+  RefreshCcw,
+  Trash2,
+} from "lucide-react";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,11 +82,15 @@ function StatusBadge({ doc }: { doc: Doc<"documents"> }) {
 interface DocumentTableProps {
   documents: Doc<"documents">[] | undefined;
   onDeleteRequest: (doc: Doc<"documents">) => void;
+  onPreviewRequest: (doc: Doc<"documents">) => void;
+  onRetryRequest: (doc: Doc<"documents">) => void;
 }
 
 export function DocumentTable({
   documents,
   onDeleteRequest,
+  onPreviewRequest,
+  onRetryRequest,
 }: DocumentTableProps) {
   if (documents === undefined) {
     return (
@@ -181,6 +191,16 @@ export function DocumentTable({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => onPreviewRequest(doc)}>
+                      <Eye />
+                      Preview text
+                    </DropdownMenuItem>
+                    {doc.status === "error" && (
+                      <DropdownMenuItem onClick={() => onRetryRequest(doc)}>
+                        <RefreshCcw />
+                        Retry processing
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                       variant="destructive"
                       onClick={() => onDeleteRequest(doc)}

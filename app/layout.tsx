@@ -4,6 +4,10 @@ import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
+// Note: server env validation now happens inside `/api/chat` and `/api/health`
+// rather than at root-layout load, so a missing key surfaces as an actionable
+// JSON error rather than crashing the entire app.
+
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],

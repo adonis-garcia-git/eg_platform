@@ -16,6 +16,7 @@ interface HealthResponse {
   convex: CheckResult;
   anthropic: CheckResult;
   openrouter: CheckResult;
+  clerk: CheckResult;
 }
 
 const CACHE_TTL_MS = 30_000;
@@ -68,6 +69,23 @@ async function checkAnthropic(): Promise<CheckResult> {
   });
 }
 
+async function checkClerk(): Promise<CheckResult> {
+  const key = process.env.CLERK_SECRET_KEY;
+  if (!key) {
+    return { ok: false, latencyMs: 0, error: "CLERK_SECRET_KEY not set" };
+  }
+  return timed(async () => {
+    const res = await fetch("https://api.clerk.com/v1/jwks", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`Clerk ${res.status}: ${body.slice(0, 200)}`);
+    }
+  });
+}
+
 async function checkOpenRouter(): Promise<CheckResult> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) {
@@ -92,18 +110,20 @@ export async function GET() {
     });
   }
 
-  const [convex, anthropic, openrouter] = await Promise.all([
+  const [convex, anthropic, openrouter, clerk] = await Promise.all([
     checkConvex(),
     checkAnthropic(),
     checkOpenRouter(),
+    checkClerk(),
   ]);
 
   const payload: HealthResponse = {
-    ok: convex.ok && anthropic.ok && openrouter.ok,
+    ok: convex.ok && anthropic.ok && openrouter.ok && clerk.ok,
     checkedAt: Date.now(),
     convex,
     anthropic,
     openrouter,
+    clerk,
   };
 
   cached = { at: Date.now(), payload };

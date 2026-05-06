@@ -1,38 +1,76 @@
 "use client";
 
-import { Bot, User } from "lucide-react";
+import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { EggbertLogo } from "@/components/ui/eggbert-logo";
+import {
+  SourceBadge,
+  type SourceBadgeData,
+} from "@/components/ui/source-badge";
+import { FallbackMessage } from "@/components/chat/fallback-message";
 import { FeedbackButtons } from "@/components/chat/feedback-buttons";
+import { SourceDrawer } from "@/components/chat/source-drawer";
 import { useChatContext } from "@/components/chat/chat-provider";
 import type { UIMessage } from "ai";
 import type { Id } from "@/convex/_generated/dataModel";
 
-function getTextContent(message: UIMessage): string {
+const FALLBACK_PREFIX = "i wasn't able to find";
+
+interface SourcesPart {
+  type: "data-sources";
+  data: { sources: SourceBadgeData[] };
+}
+
+interface FollowupsPart {
+  type: "data-followups";
+  data: { suggestions: string[] };
+}
+
+function isSourcesPart(part: unknown): part is SourcesPart {
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    (part as { type?: string }).type === "data-sources"
+  );
+}
+
+function isFollowupsPart(part: unknown): part is FollowupsPart {
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    (part as { type?: string }).type === "data-followups"
+  );
+}
+
+function joinTextParts(message: UIMessage): string {
   return message.parts
-    .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
+    .filter(
+      (part): part is Extract<typeof part, { type: "text" }> =>
+        part.type === "text"
+    )
     .map((part) => part.text)
     .join("");
 }
 
-const FOLLOW_UP_REGEX = /\nFOLLOW_UP_SUGGESTIONS:\s*(.+)$/;
+function isFallback(message: UIMessage, text: string): boolean {
+  if (text.trim().toLowerCase().startsWith(FALLBACK_PREFIX)) return true;
 
-function parseSuggestions(text: string): {
-  cleanedContent: string;
-  suggestions: string[];
-} {
-  const match = text.match(FOLLOW_UP_REGEX);
-  if (!match) return { cleanedContent: text, suggestions: [] };
+  const metadata = (message as { metadata?: { fallback?: boolean } }).metadata;
+  if (metadata?.fallback === true) return true;
 
-  const cleanedContent = text.replace(FOLLOW_UP_REGEX, "").trimEnd();
-  const suggestions = match[1]
-    .split("|")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-
-  return { cleanedContent, suggestions };
+  for (const part of message.parts) {
+    if (
+      part.type === "data-fallback" ||
+      (part.type.startsWith("data-") &&
+        (part as { data?: { fallback?: boolean } }).data?.fallback === true)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 interface ChatMessageProps {
@@ -46,72 +84,120 @@ export function ChatMessage({
   onSuggestionClick,
   isPersisted = false,
 }: ChatMessageProps) {
-  const content = getTextContent(message);
   const { conversationId } = useChatContext();
+  const [openSource, setOpenSource] = useState<SourceBadgeData | null>(null);
 
   if (message.role === "user") {
+    const userText = joinTextParts(message);
     return (
-      <div className="flex justify-end">
-        <div className="flex items-start gap-3 max-w-[70%]">
-          <div className="rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-primary-foreground">
-            <p className="text-sm whitespace-pre-wrap">{content}</p>
-          </div>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
-            <User className="h-4 w-4" />
-          </div>
+      <div className="flex w-full justify-end">
+        <div className="w-fit max-w-[80%] rounded-[16px_16px_4px_16px] bg-primary px-4 py-2.5 text-[15px] leading-relaxed text-white">
+          <p className="whitespace-pre-wrap break-words">{userText}</p>
         </div>
       </div>
     );
   }
 
-  // Show feedback only when the message has been persisted to Convex —
-  // determined by the parent matching message.id against the live list of
-  // Convex doc _ids. AI SDK's client-generated IDs are not valid v.id().
+  const text = joinTextParts(message);
   const isPersistedMessage = conversationId && isPersisted;
+  const fallback = isFallback(message, text);
 
-  const { cleanedContent, suggestions } = parseSuggestions(content);
+  if (fallback) {
+    return (
+      <div className="flex flex-col gap-2">
+        <FallbackMessage />
+        {isPersistedMessage && (
+          <div className="pl-[38px]">
+            <FeedbackButtons
+              messageId={message.id as Id<"messages">}
+              conversationId={conversationId}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const seenSourceKeys = new Set<string>();
+  const sources: SourceBadgeData[] = message.parts
+    .flatMap((part) => (isSourcesPart(part) ? part.data.sources : []))
+    .filter((s) => {
+      const key = s.documentId ?? s.documentTitle;
+      if (seenSourceKeys.has(key)) return false;
+      seenSourceKeys.add(key);
+      return true;
+    });
+  const suggestions: string[] = message.parts.flatMap((part) =>
+    isFollowupsPart(part) ? part.data.suggestions : []
+  );
 
   return (
-    <div className="flex items-start gap-3 max-w-[80%]">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-        <Bot className="h-4 w-4" />
-      </div>
-      <div className="flex flex-col gap-1">
-        <div className="rounded-2xl rounded-tl-sm bg-secondary px-4 py-3">
+    <div className="flex flex-col gap-2">
+      <div className="flex items-start gap-2.5">
+        <EggbertLogo size={28} />
+        <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-white px-[18px] py-3.5 text-[15px] leading-relaxed">
           <div
             className={cn(
-              "prose prose-sm dark:prose-invert max-w-none",
+              "prose prose-sm max-w-none",
               "[&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5",
               "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs"
             )}
           >
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {cleanedContent}
-            </ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
           </div>
+
+          {sources.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {sources.map((s, i) => (
+                <SourceBadge
+                  key={`${s.documentId}-${s.page ?? i}`}
+                  documentId={s.documentId}
+                  documentTitle={s.documentTitle}
+                  page={s.page}
+                  snippet={s.snippet}
+                  driveWebViewLink={s.driveWebViewLink}
+                  driveFileId={s.driveFileId}
+                  mimeType={s.mimeType}
+                  onClick={() => setOpenSource(s)}
+                />
+              ))}
+            </div>
+          )}
         </div>
-        {suggestions.length > 0 && onSuggestionClick && (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {suggestions.map((suggestion) => (
-              <Button
-                key={suggestion}
-                variant="outline"
-                size="sm"
-                className="h-auto rounded-full px-3 py-1 text-xs"
-                onClick={() => onSuggestionClick(suggestion)}
-              >
-                {suggestion}
-              </Button>
-            ))}
-          </div>
-        )}
-        {isPersistedMessage && (
+      </div>
+
+      {suggestions.length > 0 && onSuggestionClick && (
+        <div className="flex flex-wrap gap-2 pl-[38px]">
+          {suggestions.map((suggestion) => (
+            <Button
+              key={suggestion}
+              variant="outline"
+              size="sm"
+              className="h-auto rounded-full border-violet-200 px-3 py-1 text-xs text-muted-foreground hover:border-primary hover:text-primary"
+              onClick={() => onSuggestionClick(suggestion)}
+            >
+              {suggestion}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {isPersistedMessage && (
+        <div className="pl-[38px]">
           <FeedbackButtons
             messageId={message.id as Id<"messages">}
             conversationId={conversationId}
           />
-        )}
-      </div>
+        </div>
+      )}
+
+      <SourceDrawer
+        source={openSource}
+        open={openSource !== null}
+        onOpenChange={(v) => {
+          if (!v) setOpenSource(null);
+        }}
+      />
     </div>
   );
 }

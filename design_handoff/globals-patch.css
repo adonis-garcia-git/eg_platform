@@ -1,0 +1,104 @@
+/* ============================================================
+   EG Platform — globals.css patch
+   Replace the existing :root block and add these utilities.
+   Remove the .dark block entirely (light mode only).
+   ============================================================ */
+
+/* 1. Font imports — add ABOVE the @import lines */
+/* In app/layout.tsx, use next/font/google to load DM Sans + DM Mono */
+/* See README.md §"Font Change" for exact code */
+
+/* 2. Replace existing :root { ... } with this: */
+:root {
+  --radius: 0.625rem;
+
+  /* NYU Brand */
+  --color-nyu-violet:       #57068C;
+  --color-nyu-violet-mid:   #3D0463;
+  --color-nyu-violet-light: #EDE9FE;
+  --color-nyu-violet-pale:  #F9F7FC;
+  --color-nyu-violet-muted: #C4A8E0;
+
+  /* shadcn/ui base tokens */
+  --background:              #FFFFFF;
+  --foreground:              #111827;
+  --card:                    #FFFFFF;
+  --card-foreground:         #111827;
+  --popover:                 #FFFFFF;
+  --popover-foreground:      #111827;
+  --primary:                 #57068C;
+  --primary-foreground:      #FFFFFF;
+  --secondary:               #F4F0FA;
+  --secondary-foreground:    #111827;
+  --muted:                   #F9F7FC;
+  --muted-foreground:        #6B7280;
+  --accent:                  #EDE9FE;
+  --accent-foreground:       #57068C;
+  --destructive:             #DC2626;
+  --destructive-foreground:  #FFFFFF;
+  --border:                  #E5E7EB;
+  --input:                   #FFFFFF;
+  --ring:                    #57068C;
+
+  /* Sidebar — always purple (no dark variant) */
+  --sidebar:                       #57068C;
+  --sidebar-foreground:            #EDE9F6;
+  --sidebar-primary:               #FFFFFF;
+  --sidebar-primary-foreground:    #57068C;
+  --sidebar-accent:                rgba(255,255,255,0.15);
+  --sidebar-accent-foreground:     #FFFFFF;
+  --sidebar-border:                rgba(255,255,255,0.12);
+  --sidebar-muted:                 #C4A8E0;
+  --sidebar-ring:                  #A855F7;
+
+  /* Charts */
+  --chart-1: #57068C;
+  --chart-2: #1D4ED8;
+  --chart-3: #15803D;
+  --chart-4: #B45309;
+  --chart-5: #BE123C;
+}
+
+/* 3. DELETE the entire .dark { ... } block (light mode only) */
+
+/* 4. Add these utilities to @layer base: */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+    text-wrap: pretty;
+  }
+  ::-webkit-scrollbar          { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track    { background: transparent; }
+  ::-webkit-scrollbar-thumb    { background: rgba(87,6,140,0.2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(87,6,140,0.4); }
+}
+
+/* 5. Add these keyframes + utility classes: */
+@keyframes bounce-dot {
+  0%, 80%, 100% { transform: translateY(0); }
+  40%           { transform: translateY(-5px); }
+}
+
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.animate-bounce-dot     { animation: bounce-dot 1.2s ease-in-out infinite; }
+.animate-slide-in-right { animation: slide-in-right 0.2s ease; }
+.animate-fade-in-up     { animation: fade-in-up 0.2s ease both; }
+.animate-spin-slow      { animation: spin-slow 0.8s linear infinite; }

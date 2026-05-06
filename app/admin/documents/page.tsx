@@ -1,17 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { api } from "@/convex/_generated/api";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { AdminHeader } from "@/components/admin/admin-header";
+import { BulkActionBar } from "@/components/admin/bulk-action-bar";
+import { BulkDeleteDialog } from "@/components/admin/bulk-delete-dialog";
+import { DocPreviewDrawer } from "@/components/admin/doc-preview-drawer";
 import { DocumentTable } from "@/components/admin/document-table";
 import { DocumentUploadDialog } from "@/components/admin/document-upload-dialog";
 import { DeleteDocumentDialog } from "@/components/admin/delete-document-dialog";
-import { DocumentPreviewSheet } from "@/components/admin/document-preview-sheet";
+import { NewCategoryModal } from "@/components/admin/new-category-modal";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DEFAULT_TYPE_COLORS,
+  buildCustomTypeColor,
+  type TypeColor,
+} from "@/lib/doc-type-colors";
+import { cn } from "@/lib/utils";
 
 export default function DocumentsPage() {
   const course = useQuery(api.courses.getActive);
@@ -19,75 +28,216 @@ export default function DocumentsPage() {
     api.documents.list,
     course ? { courseId: course._id } : "skip"
   );
+  const customCategories = useQuery(
+    api.documentCategories.list,
+    course ? { courseId: course._id } : "skip"
+  );
+
   const retryProcessing = useMutation(api.documents.retryProcessing);
+  const setCategoryMutation = useMutation(api.documents.setCategory);
+  const addCategoryMutation = useMutation(api.documentCategories.add);
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [deleteDoc, setDeleteDoc] = useState<Doc<"documents"> | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<Doc<"documents"> | null>(null);
+  const [showNewCategory, setShowNewCategory] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState<string>("All");
 
-  async function handleRetry(doc: Doc<"documents">) {
+  const customColors = useMemo<Record<string, TypeColor>>(() => {
+    if (!customCategories) return {};
+    return Object.fromEntries(
+      customCategories.map((c) => [c.name, buildCustomTypeColor(c.accent)])
+    );
+  }, [customCategories]);
+
+  const allTypes = useMemo(
+    () => Object.keys({ ...DEFAULT_TYPE_COLORS, ...customColors }),
+    [customColors]
+  );
+
+  const visible = useMemo(() => {
+    if (!documents) return documents;
+    if (filter === "All") return documents;
+    return documents.filter((d) => d.category === filter);
+  }, [documents, filter]);
+
+  const visibleSelectedDocs = useMemo(() => {
+    if (!visible) return [];
+    return visible.filter((d) => selected.has(d._id));
+  }, [visible, selected]);
+
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    if (!visible) return;
+    const allSelected = visible.every((d) => selected.has(d._id));
+    setSelected(
+      allSelected ? new Set() : new Set(visible.map((d) => d._id))
+    );
+  }
+
+  function clearSelection() {
+    setSelected(new Set());
+  }
+
+  async function bulkReindex() {
+    const docs = visibleSelectedDocs;
+    if (docs.length === 0) return;
+    let ok = 0;
+    for (const d of docs) {
+      try {
+        await retryProcessing({ documentId: d._id });
+        ok++;
+      } catch {
+        // continue
+      }
+    }
+    toast.success(`Re-indexing ${ok} document${ok === 1 ? "" : "s"}`);
+    clearSelection();
+  }
+
+  async function bulkChangeType(type: string) {
+    const docs = visibleSelectedDocs;
+    if (docs.length === 0) return;
+    let ok = 0;
+    for (const d of docs) {
+      try {
+        await setCategoryMutation({ documentId: d._id, category: type });
+        ok++;
+      } catch {
+        // continue
+      }
+    }
+    toast.success(
+      `Updated type to "${type}" for ${ok} document${ok === 1 ? "" : "s"}`
+    );
+    clearSelection();
+  }
+
+  async function addCategory(name: string, colors: TypeColor) {
+    if (!course) return;
     try {
-      await retryProcessing({ documentId: doc._id });
-      toast.success(`Reprocessing "${doc.title}"`);
+      await addCategoryMutation({
+        courseId: course._id,
+        name,
+        accent: colors.accent,
+      });
+      toast.success(`Added type "${name}"`);
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Failed to retry processing"
+        err instanceof Error ? err.message : "Failed to add category"
       );
     }
   }
 
-  // Loading state
   if (course === undefined) {
     return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-8 w-40" />
-          <Skeleton className="h-9 w-36" />
+      <div className="min-h-screen bg-[#F4F0FA]">
+        <AdminHeader title="Documents" />
+        <div className="space-y-4 p-8">
+          <Skeleton className="h-32 w-full rounded-xl" />
+          <Skeleton className="h-[300px] w-full rounded-xl" />
         </div>
-        <DocumentTable
-          documents={undefined}
-          onDeleteRequest={() => {}}
-          onPreviewRequest={() => {}}
-          onRetryRequest={() => {}}
-        />
       </div>
     );
   }
 
-  // No active course
   if (course === null) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
-        <h2 className="text-lg font-medium">No Active Course</h2>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Create an active course in the Convex dashboard to start uploading
-          documents.
-        </p>
+      <div className="min-h-screen bg-[#F4F0FA]">
+        <AdminHeader title="Documents" />
+        <div className="flex flex-col items-center justify-center py-24 text-center">
+          <h2 className="text-lg font-medium">No Active Course</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Create an active course to start uploading documents.
+          </p>
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Documents</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Manage course documents for AI-powered Q&A.
-          </p>
-        </div>
-        <Button onClick={() => setUploadOpen(true)}>
-          <Plus />
-          Upload Document
-        </Button>
-      </div>
+  const filterTypes = ["All", ...allTypes];
 
-      <DocumentTable
-        documents={documents}
-        onDeleteRequest={(doc) => setDeleteDoc(doc)}
-        onPreviewRequest={(doc) => setPreviewDoc(doc)}
-        onRetryRequest={handleRetry}
+  return (
+    <div className="min-h-screen bg-[#F4F0FA]">
+      <AdminHeader
+        title="Documents"
+        subtitle="Manage course materials indexed for retrieval"
+        actions={
+          <>
+            <button
+              onClick={() => setShowNewCategory(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-border bg-white px-3.5 py-2 text-[13px] font-semibold text-foreground"
+            >
+              <Plus size={15} /> New Category
+            </button>
+            <button
+              onClick={() => setUploadOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white"
+            >
+              <Upload size={16} /> Upload
+            </button>
+          </>
+        }
       />
+
+      <div className="flex flex-col gap-[18px] px-8 py-6">
+        {selected.size > 0 && (
+          <BulkActionBar
+            count={selected.size}
+            typeOptions={allTypes}
+            onReindex={bulkReindex}
+            onChangeType={bulkChangeType}
+            onDelete={() => setBulkDeleteOpen(true)}
+            onClear={clearSelection}
+          />
+        )}
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {filterTypes.map((t) => {
+            const active = filter === t;
+            return (
+              <button
+                key={t}
+                onClick={() => setFilter(t)}
+                className={cn(
+                  "rounded-full border px-3.5 py-1 text-[13px] transition-colors",
+                  active
+                    ? "border-primary bg-violet-100 font-semibold text-primary"
+                    : "border-border bg-transparent text-muted-foreground hover:border-violet-200"
+                )}
+              >
+                {t}
+              </button>
+            );
+          })}
+          <button
+            onClick={() => setShowNewCategory(true)}
+            className="flex items-center gap-1 rounded-full border border-dashed border-violet-200 bg-transparent px-3 py-1 text-[13px] text-primary"
+          >
+            <Plus size={12} /> Add type
+          </button>
+        </div>
+
+        <DocumentTable
+          documents={visible}
+          selected={selected}
+          onToggleSelect={toggleSelect}
+          onToggleAll={toggleAll}
+          customColors={customColors}
+          onPreviewRequest={setPreviewDoc}
+          onDeleteRequest={setDeleteDoc}
+        />
+      </div>
 
       <DocumentUploadDialog
         open={uploadOpen}
@@ -103,12 +253,38 @@ export default function DocumentsPage() {
         }}
       />
 
-      <DocumentPreviewSheet
+      <BulkDeleteDialog
+        documentIds={visibleSelectedDocs.map((d) => d._id)}
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        onComplete={clearSelection}
+      />
+
+      <DocPreviewDrawer
         document={previewDoc}
-        open={previewDoc !== null}
-        onOpenChange={(open) => {
-          if (!open) setPreviewDoc(null);
+        customColors={customColors}
+        onClose={() => setPreviewDoc(null)}
+        onReindex={async (doc) => {
+          try {
+            await retryProcessing({ documentId: doc._id });
+            toast.success(`Re-indexing "${doc.title}"`);
+            setPreviewDoc(null);
+          } catch (err) {
+            toast.error(
+              err instanceof Error ? err.message : "Failed to re-index"
+            );
+          }
         }}
+        onDelete={(doc) => {
+          setPreviewDoc(null);
+          setDeleteDoc(doc);
+        }}
+      />
+
+      <NewCategoryModal
+        open={showNewCategory}
+        onClose={() => setShowNewCategory(false)}
+        onAdd={addCategory}
       />
     </div>
   );

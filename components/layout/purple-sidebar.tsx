@@ -1,0 +1,281 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter, usePathname } from "next/navigation";
+import { useQuery } from "convex/react";
+import { useUser, SignOutButton, SignedIn, SignedOut } from "@clerk/nextjs";
+import {
+  Activity,
+  BarChart3,
+  CheckSquare,
+  FileText,
+  FlaskConical,
+  Lock,
+  LogOut,
+  Plus,
+  Settings,
+  Star,
+  User as UserIcon,
+  Users as UsersIcon,
+} from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
+import { api } from "@/convex/_generated/api";
+import { useChatContext } from "@/components/chat/chat-provider";
+import { cn, sanitizeChatTitle } from "@/lib/utils";
+
+type SidebarMode = "student" | "admin";
+
+const ADMIN_NAV = [
+  { href: "/admin/dashboard", label: "Dashboard", icon: BarChart3 },
+  { href: "/admin/documents", label: "Documents", icon: FileText },
+  { href: "/admin/review", label: "Query Review", icon: Star },
+  { href: "/admin/playground", label: "Playground", icon: FlaskConical },
+  { href: "/admin/health", label: "System Health", icon: Activity },
+  { href: "/admin/setup", label: "Setup", icon: CheckSquare },
+  { href: "/admin/users", label: "Users", icon: UsersIcon },
+  { href: "/admin/settings", label: "Settings", icon: Settings },
+];
+
+const SIDEBAR_BG = "#57068C";
+const MUTED = "#C4A8E0";
+
+function RoleToggle({ mode }: { mode: SidebarMode }) {
+  const router = useRouter();
+  const { user } = useUser();
+  const role = (user?.publicMetadata?.role as string | undefined) ?? "student";
+  const isAdmin = role === "admin";
+  const adminLocked = !isAdmin;
+
+  return (
+    <div className="px-3 pt-3 pb-1">
+      <div className="flex gap-0.5 rounded-lg bg-black/20 p-0.5">
+        <button
+          onClick={() => router.push("/")}
+          className={cn(
+            "flex flex-1 items-center justify-center rounded-md py-1 text-xs font-semibold transition-colors",
+            mode === "student"
+              ? "bg-white/20 text-white"
+              : "text-[color:var(--sidebar-muted-text)] hover:bg-white/10"
+          )}
+          style={{ color: mode === "student" ? "#FFFFFF" : MUTED }}
+        >
+          Student
+        </button>
+        <button
+          onClick={() => {
+            if (adminLocked) return;
+            router.push("/admin/dashboard");
+          }}
+          disabled={adminLocked}
+          title={adminLocked ? "Admin access restricted to faculty/staff" : ""}
+          className={cn(
+            "flex flex-1 items-center justify-center gap-1 rounded-md py-1 text-xs font-semibold transition-colors",
+            mode === "admin" && !adminLocked
+              ? "bg-white/20 text-white"
+              : adminLocked
+                ? "cursor-not-allowed opacity-30"
+                : "hover:bg-white/10"
+          )}
+          style={{
+            color:
+              mode === "admin" && !adminLocked ? "#FFFFFF" : MUTED,
+          }}
+        >
+          Admin
+          {adminLocked && <Lock className="h-2.5 w-2.5" />}
+        </button>
+      </div>
+      {!isAdmin && (
+        <div className="mt-1 text-center text-[10px] text-white/30">
+          Admin restricted to faculty
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdminNav() {
+  const pathname = usePathname();
+
+  return (
+    <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2">
+      {ADMIN_NAV.map((item) => {
+        const active = pathname === item.href;
+        const Icon = item.icon;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={cn(
+              "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
+              active
+                ? "bg-white/15 font-semibold text-white"
+                : "hover:bg-white/[0.08]"
+            )}
+            style={{ color: active ? "#FFFFFF" : MUTED }}
+          >
+            <Icon className="h-[17px] w-[17px] shrink-0" />
+            <span className="truncate">{item.label}</span>
+            {active && (
+              <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function StudentHistory() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { sessionId, setConversationId } = useChatContext();
+
+  const conversations = useQuery(
+    api.conversations.listBySession,
+    sessionId ? { sessionId } : "skip"
+  );
+
+  const activeId = pathname.startsWith("/chat/")
+    ? pathname.split("/chat/")[1]
+    : null;
+
+  // Reset conversation state alongside the route change. doSend uses
+  // window.history.pushState to update the URL without remounting useChat,
+  // which leaves Next.js's router unaware of the actual URL — so a plain
+  // router.push("/") can be a no-op. Resetting the context state directly
+  // guarantees the empty state renders.
+  const handleNewChat = () => {
+    setConversationId(null);
+    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      window.history.pushState(null, "", "/");
+    }
+    router.push("/");
+  };
+
+  return (
+    <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2">
+      <button
+        onClick={handleNewChat}
+        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.08] py-2 text-sm font-bold text-white transition-colors hover:bg-white/[0.14]"
+      >
+        <Plus className="h-3.5 w-3.5" />
+        New Chat
+      </button>
+
+      <div
+        className="mt-3 mb-1 px-2.5 text-[10px] font-bold tracking-widest uppercase"
+        style={{ color: MUTED }}
+      >
+        Recent
+      </div>
+
+      {conversations === undefined && (
+        <div className="px-2.5 py-2 text-[11px] text-white/30">Loading…</div>
+      )}
+      {conversations?.length === 0 && (
+        <div className="px-2.5 py-2 text-[11px] text-white/30">
+          No conversations yet
+        </div>
+      )}
+      {conversations?.map((conv) => {
+        const active = conv._id === activeId;
+        return (
+          <button
+            key={conv._id}
+            onClick={() => router.push(`/chat/${conv._id}`)}
+            className={cn(
+              "w-full rounded-lg px-2.5 py-1.5 text-left transition-colors",
+              active ? "bg-white/15" : "hover:bg-white/[0.08]"
+            )}
+          >
+            <div
+              className="truncate text-xs font-medium"
+              style={{ color: active ? "#FFFFFF" : MUTED }}
+            >
+              {sanitizeChatTitle(conv.title) || "Untitled"}
+            </div>
+            <div className="text-[10px] text-white/30">
+              {formatDistanceToNow(conv.updatedAt, { addSuffix: true })}
+            </div>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function UserStrip() {
+  const { user } = useUser();
+  const name =
+    user?.fullName ||
+    user?.primaryEmailAddress?.emailAddress?.split("@")[0] ||
+    "Student";
+  const role = (user?.publicMetadata?.role as string | undefined) ?? "student";
+
+  return (
+    <div className="border-t border-white/[0.12] p-3">
+      <div className="flex items-center gap-2 rounded-lg bg-black/20 px-2.5 py-1.5">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15">
+          <UserIcon className="h-3.5 w-3.5 text-white" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xs font-semibold text-white">
+            {name}
+          </div>
+          <div
+            className="text-[11px] capitalize"
+            style={{ color: MUTED }}
+          >
+            <SignedIn>{role}</SignedIn>
+            <SignedOut>guest</SignedOut>
+          </div>
+        </div>
+        <SignedIn>
+          <SignOutButton>
+            <button
+              className="shrink-0 p-0.5 transition-opacity hover:opacity-100"
+              style={{ color: MUTED }}
+              title="Sign out"
+            >
+              <LogOut className="h-[15px] w-[15px]" />
+            </button>
+          </SignOutButton>
+        </SignedIn>
+      </div>
+    </div>
+  );
+}
+
+export function PurpleSidebar({ mode }: { mode: SidebarMode }) {
+  return (
+    <aside
+      className="hidden h-screen w-[220px] shrink-0 flex-col lg:flex"
+      style={{ background: SIDEBAR_BG }}
+    >
+      <div className="border-b border-white/[0.12] px-5 pt-5 pb-4">
+        <Image
+          src="/eg-logo.png"
+          alt="NYU Tandon General Engineering"
+          width={160}
+          height={40}
+          priority
+          className="mb-1.5 block h-auto w-[160px]"
+        />
+        <div
+          className="text-[11px] tracking-wide"
+          style={{ color: MUTED }}
+        >
+          EG 1004 · Course Assistant
+        </div>
+      </div>
+
+      <RoleToggle mode={mode} />
+
+      {mode === "admin" ? <AdminNav /> : <StudentHistory />}
+
+      <UserStrip />
+    </aside>
+  );
+}

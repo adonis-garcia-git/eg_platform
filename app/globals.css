@@ -48,7 +48,8 @@
   --color-nyu-magenta-light: #FEE6F0;
   --color-nyu-amber: #F5A623;
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --radius-lg: 0.5rem;
   --radius-md: calc(var(--radius-lg) - 2px);
@@ -61,73 +62,52 @@
 
 :root {
   --radius: 0.625rem;
-  --background: #FFFFFF;
-  --foreground: #1A1523;
-  --card: #FFFFFF;
-  --card-foreground: #1A1523;
-  --popover: #FFFFFF;
-  --popover-foreground: #1A1523;
-  --primary: #57068C;
-  --primary-foreground: #FFFFFF;
-  --secondary: #F8F7FA;
-  --secondary-foreground: #1A1523;
-  --muted: #F8F7FA;
-  --muted-foreground: #6B6478;
-  --accent: #00B8A2;
-  --accent-foreground: #FFFFFF;
-  --destructive: #FB0F78;
-  --destructive-foreground: #FFFFFF;
-  --border: #E5E1EA;
-  --input: #E5E1EA;
-  --ring: #57068C;
-  --chart-1: #57068C;
-  --chart-2: #00B8A2;
-  --chart-3: #F5A623;
-  --chart-4: #FB0F78;
-  --chart-5: #3D0463;
-  --sidebar: #F8F7FA;
-  --sidebar-foreground: #1A1523;
-  --sidebar-primary: #57068C;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #EEE6F3;
-  --sidebar-accent-foreground: #1A1523;
-  --sidebar-border: #E5E1EA;
-  --sidebar-ring: #57068C;
-}
 
-.dark {
-  --background: #0F0D13;
-  --foreground: #EEEDF0;
-  --card: #1A1523;
-  --card-foreground: #EEEDF0;
-  --popover: #1A1523;
-  --popover-foreground: #EEEDF0;
-  --primary: #B87FDB;
-  --primary-foreground: #0F0D13;
-  --secondary: #2A2435;
-  --secondary-foreground: #EEEDF0;
-  --muted: #2A2435;
-  --muted-foreground: #9B95A5;
-  --accent: #00D4BC;
-  --accent-foreground: #0F0D13;
-  --destructive: #FB4D96;
-  --destructive-foreground: #0F0D13;
-  --border: #3A3345;
-  --input: #3A3345;
-  --ring: #B87FDB;
-  --chart-1: #B87FDB;
-  --chart-2: #00D4BC;
-  --chart-3: #F5A623;
-  --chart-4: #FB4D96;
-  --chart-5: #7B3FAF;
-  --sidebar: #1A1523;
-  --sidebar-foreground: #EEEDF0;
-  --sidebar-primary: #B87FDB;
-  --sidebar-primary-foreground: #0F0D13;
-  --sidebar-accent: #2A2435;
-  --sidebar-accent-foreground: #EEEDF0;
-  --sidebar-border: #3A3345;
-  --sidebar-ring: #B87FDB;
+  /* NYU Brand */
+  --color-nyu-violet:       #57068C;
+  --color-nyu-violet-mid:   #3D0463;
+  --color-nyu-violet-light: #EDE9FE;
+  --color-nyu-violet-pale:  #F9F7FC;
+  --color-nyu-violet-muted: #C4A8E0;
+
+  /* shadcn/ui base tokens */
+  --background:              #FFFFFF;
+  --foreground:              #111827;
+  --card:                    #FFFFFF;
+  --card-foreground:         #111827;
+  --popover:                 #FFFFFF;
+  --popover-foreground:      #111827;
+  --primary:                 #57068C;
+  --primary-foreground:      #FFFFFF;
+  --secondary:               #F4F0FA;
+  --secondary-foreground:    #111827;
+  --muted:                   #F9F7FC;
+  --muted-foreground:        #6B7280;
+  --accent:                  #EDE9FE;
+  --accent-foreground:       #57068C;
+  --destructive:             #DC2626;
+  --destructive-foreground:  #FFFFFF;
+  --border:                  #E5E7EB;
+  --input:                   #FFFFFF;
+  --ring:                    #57068C;
+
+  /* Sidebar — always purple (no dark variant) */
+  --sidebar:                       #57068C;
+  --sidebar-foreground:            #EDE9F6;
+  --sidebar-primary:               #FFFFFF;
+  --sidebar-primary-foreground:    #57068C;
+  --sidebar-accent:                rgba(255,255,255,0.15);
+  --sidebar-accent-foreground:     #FFFFFF;
+  --sidebar-border:                rgba(255,255,255,0.12);
+  --sidebar-muted:                 #C4A8E0;
+  --sidebar-ring:                  #A855F7;
+
+  /* Charts */
+  --chart-1: #57068C;
+  --chart-2: #1D4ED8;
+  --chart-3: #15803D;
+  --chart-4: #B45309;
+  --chart-5: #BE123C;
 }
 
 @layer base {
@@ -138,7 +118,65 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
+    text-wrap: pretty;
   }
+
+  ::-webkit-scrollbar          { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track    { background: transparent; }
+  ::-webkit-scrollbar-thumb    { background: rgba(87,6,140,0.2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(87,6,140,0.4); }
+}
+
+@keyframes bounce-dot {
+  0%, 80%, 100% { transform: translateY(0); }
+  40%           { transform: translateY(-5px); }
+}
+
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes pulse-soft {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.06); }
+}
+
+.animate-bounce-dot     { animation: bounce-dot 1.2s ease-in-out infinite; }
+.animate-slide-in-right { animation: slide-in-right 0.2s ease; }
+.animate-fade-in-up     { animation: fade-in-up 0.2s ease both; }
+.animate-spin-slow      { animation: spin-slow 0.8s linear infinite; }
+.animate-pulse-soft     { animation: pulse-soft 1.6s ease-in-out infinite; }
+
+/* Branded slider thumb used by Settings sliders */
+.settings-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2px solid #57068C;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+}
+.settings-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2px solid #57068C;
+  cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {

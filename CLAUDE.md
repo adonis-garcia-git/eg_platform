@@ -78,8 +78,11 @@ npm run typecheck        # TypeScript strict check
 
 ## Architecture Rules
 
-- Student chat interface requires NO authentication — zero friction
-- Admin routes require Clerk auth + `role: "admin"` in publicMetadata
+- All routes require Clerk auth — students and admins alike must sign in
+- Sign-in is Google SSO only (no email/password) — simplifies the flow and matches NYU SSO
+- Sign-in is restricted to `@nyu.edu` emails. Enforced in `middleware.ts` (revokes the session and redirects to `/sign-in?error=email_domain` if the primary email's domain doesn't match) and should also be configured in Clerk Dashboard → Restrictions → Allowlist as the primary gate
+- Public routes that bypass auth: `/sign-in(.*)`, `/sso-callback(.*)`, `/api/health`
+- Admin routes (`/admin/*`) additionally require `publicMetadata.role === "admin"` (or `"superadmin"`)
 - Streaming uses Vercel AI SDK Route Handlers (`/api/chat`), NOT Server Actions
 - Chat history persistence via Convex, streaming via AI SDK (hybrid pattern)
 - Every chunk stores `courseId` for future multi-course support

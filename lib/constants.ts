@@ -34,3 +34,28 @@ export const CONFIDENCE_THRESHOLDS = {
 export const FALLBACK_PHRASE = "I couldn't find this in the course materials";
 
 export const DEFAULT_MAX_QUERIES_PER_DAY = 50;
+export const DEFAULT_MAX_QUERIES_PER_MINUTE = 5;
+export const DEFAULT_MONTHLY_BUDGET_USD = 50;
+
+// Rough Anthropic API pricing (USD per 1M tokens). Used for the
+// hard-course-cap spend estimator. Update when Anthropic changes pricing.
+export const MODEL_PRICING = {
+  // Sonnet 4.x family
+  sonnet: { inputPerMTok: 3, outputPerMTok: 15 },
+  // Haiku 4.x family
+  haiku: { inputPerMTok: 1, outputPerMTok: 5 },
+} as const;
+
+export function estimateCostUsd(
+  model: string,
+  inputTokens: number,
+  outputTokens: number
+): number {
+  const tier = model.toLowerCase().includes("haiku")
+    ? MODEL_PRICING.haiku
+    : MODEL_PRICING.sonnet;
+  return (
+    (inputTokens * tier.inputPerMTok + outputTokens * tier.outputPerMTok) /
+    1_000_000
+  );
+}

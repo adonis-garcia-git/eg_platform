@@ -17,6 +17,28 @@ export default defineSchema({
       embeddingDimensions: v.number(),
       answerModel: v.optional(v.string()),
       utilityModel: v.optional(v.string()),
+      // Extended settings (Settings page §4–§6)
+      mqExpansions: v.optional(v.number()),
+      llmRerank: v.optional(v.boolean()),
+      semanticCache: v.optional(v.boolean()),
+      temperature: v.optional(v.number()),
+      maxOutputTokens: v.optional(v.number()),
+      streaming: v.optional(v.boolean()),
+      perStudentPerMinute: v.optional(v.number()),
+      profanityFilter: v.optional(v.boolean()),
+      hardCourseCap: v.optional(v.boolean()),
+      fallbackBehavior: v.optional(
+        v.union(
+          v.literal("eggbert"),
+          v.literal("strict"),
+          v.literal("general")
+        )
+      ),
+      followUpEnabled: v.optional(v.boolean()),
+      requireFeedback: v.optional(v.boolean()),
+      lastSettingsEditAt: v.optional(v.number()),
+      lastSettingsEditBy: v.optional(v.string()),
+      monthlyBudgetUsd: v.optional(v.number()),
     }),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -52,13 +74,48 @@ export default defineSchema({
     errorMessage: v.optional(v.string()),
     extractedTextPreview: v.optional(v.string()),
     extractedCharCount: v.optional(v.number()),
+    fileSizeBytes: v.optional(v.number()),
+    driveFileId: v.optional(v.string()),
+    driveWebViewLink: v.optional(v.string()),
+    driveModifiedTime: v.optional(v.string()),
+    mimeType: v.optional(v.string()),
+    pageCount: v.optional(v.number()),
+    localFileHash: v.optional(v.string()),
+    originalFileName: v.optional(v.string()),
+    originalMimeType: v.optional(v.string()),
     uploadedBy: v.string(),
     uploadedAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_course", ["courseId"])
     .index("by_course_status", ["courseId", "status"])
-    .index("by_course_category", ["courseId", "category"]),
+    .index("by_course_category", ["courseId", "category"])
+    .index("by_drive_file", ["driveFileId"])
+    .index("by_local_hash", ["localFileHash"]),
+
+  // ── Corrections (admin-authored answer overrides) ────────
+  corrections: defineTable({
+    courseId: v.id("courses"),
+    queryClusterId: v.id("queryClusters"),
+    correctedAnswer: v.string(),
+    sources: v.array(v.string()),
+    status: v.union(v.literal("saved"), v.literal("dismissed")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    updatedBy: v.string(),
+  })
+    .index("by_cluster", ["queryClusterId"])
+    .index("by_course_status", ["courseId", "status"]),
+
+  // ── Document Categories (custom types) ───────────────────
+  documentCategories: defineTable({
+    courseId: v.id("courses"),
+    name: v.string(),
+    accent: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_course", ["courseId"])
+    .index("by_course_name", ["courseId", "name"]),
 
   // ── Chunks (with vector embeddings) ──────────────────────
   chunks: defineTable({
@@ -93,7 +150,8 @@ export default defineSchema({
   })
     .index("by_session", ["sessionId"])
     .index("by_course", ["courseId"])
-    .index("by_course_updated", ["courseId", "updatedAt"]),
+    .index("by_course_updated", ["courseId", "updatedAt"])
+    .index("by_user", ["userId"]),
 
   // ── Messages ─────────────────────────────────────────────
   messages: defineTable({
@@ -103,12 +161,15 @@ export default defineSchema({
     sources: v.optional(
       v.array(
         v.object({
-          chunkId: v.id("chunks"),
-          documentId: v.id("documents"),
+          // chunkId/documentId/score are optional — cached responses persist
+          // sources from the semantic cache, which only stores documentTitle
+          // and snippet. Live retrieval still populates all fields.
+          chunkId: v.optional(v.id("chunks")),
+          documentId: v.optional(v.id("documents")),
           documentTitle: v.string(),
           snippet: v.string(),
           pageNumber: v.optional(v.number()),
-          score: v.number(),
+          score: v.optional(v.number()),
         })
       )
     ),
@@ -124,6 +185,7 @@ export default defineSchema({
         cachedResponse: v.optional(v.boolean()),
       })
     ),
+    flagged: v.optional(v.boolean()),
     createdAt: v.number(),
   })
     .index("by_conversation", ["conversationId"])
@@ -195,6 +257,7 @@ export default defineSchema({
     sessionId: v.string(),
     date: v.string(),
     count: v.number(),
+    recentTimestamps: v.optional(v.array(v.number())),
   }).index("by_session_date", ["sessionId", "date"]),
 
   // ── Users (synced from Clerk) ────────────────────────────
@@ -207,6 +270,7 @@ export default defineSchema({
       v.literal("admin"),
       v.literal("superadmin")
     ),
+    banned: v.optional(v.boolean()),
     courseIds: v.array(v.id("courses")),
     createdAt: v.number(),
     updatedAt: v.number(),

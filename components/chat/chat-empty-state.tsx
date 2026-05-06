@@ -1,7 +1,6 @@
 "use client";
 
-import { GraduationCap } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { EggbertLogo } from "@/components/ui/eggbert-logo";
 
 const SUGGESTIONS = [
   "When is the midterm exam?",
@@ -18,31 +17,32 @@ interface ChatEmptyStateProps {
 
 export function ChatEmptyState({ onSuggestionClick }: ChatEmptyStateProps) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center px-4">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
-        <GraduationCap className="h-8 w-8 text-primary" />
-      </div>
-      <h1 className="mt-6 text-2xl font-semibold tracking-tight">
-        Ask anything about your course
-      </h1>
-      <p className="mt-2 text-center text-muted-foreground">
-        Get instant answers from your course materials — syllabi, labs, assignments, and more.
+    <div className="flex flex-1 flex-col items-center justify-center px-8 py-10 text-center">
+      <EggbertLogo size={72} />
+      <h2 className="mt-5 text-2xl font-bold tracking-tight text-foreground">
+        Hi, I&apos;m Eggbert!
+      </h2>
+      <p className="mt-2 max-w-sm text-[15px] leading-relaxed text-muted-foreground">
+        Your AI assistant for EG 1004. Ask me anything about labs, grading,
+        lectures, or your semester project.
       </p>
-      <div className="mt-8 flex flex-wrap justify-center gap-2">
+      <p className="mt-1 text-[13px] text-violet-300">
+        Every answer is cited from official course materials.
+      </p>
+      <div className="mt-8 grid w-full max-w-lg grid-cols-1 gap-2.5 sm:grid-cols-2">
         {SUGGESTIONS.map((suggestion) => (
-          <Button
+          <button
             key={suggestion}
-            variant="outline"
-            className="rounded-full text-sm"
             onClick={() => onSuggestionClick(suggestion)}
+            className="rounded-[10px] border border-border bg-white p-3 text-left transition-all hover:border-primary hover:shadow-md"
           >
-            {suggestion}
-          </Button>
+            <span className="mb-1 block text-[11px] font-bold text-primary">
+              Try asking
+            </span>
+            <span className="text-[13px] text-foreground">{suggestion}</span>
+          </button>
         ))}
       </div>
-      <p className="mt-12 max-w-md text-center text-xs text-muted-foreground">
-        AI-generated from course materials. Verify with your instructor for graded work.
-      </p>
     </div>
   );
 }

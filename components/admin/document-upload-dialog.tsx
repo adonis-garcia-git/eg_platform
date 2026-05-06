@@ -123,6 +123,7 @@ export function DocumentUploadDialog({
         fileName: file.name,
         fileType: file.type || "text/plain",
         category: category || undefined,
+        fileSizeBytes: file.size,
         courseId,
         uploadedBy: user?.id ?? "unknown",
       });

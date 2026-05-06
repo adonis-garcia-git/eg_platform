@@ -1,0 +1,35 @@
+import { EggbertLogo } from "@/components/ui/eggbert-logo";
+
+export function FallbackMessage() {
+  return (
+    <div className="flex items-start gap-2.5">
+      <EggbertLogo size={28} bg="#9CA3AF" />
+      <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-gray-50 px-[18px] py-3.5">
+        <p className="mb-3 text-[15px] leading-relaxed text-foreground">
+          I wasn&apos;t able to find a confident answer to that in the uploaded
+          EG 1004 course materials.
+        </p>
+        <ul className="flex flex-col gap-1.5">
+          {[
+            "Check the course syllabus on Brightspace",
+            "Ask your lab instructor or TA",
+            "Post in the course discussion board",
+          ].map((s) => (
+            <li
+              key={s}
+              className="flex items-center gap-2 text-[13px] text-muted-foreground"
+            >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-200" />
+              {s}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1">
+          <span className="text-[11px] font-bold text-amber-700">
+            ⚠ Fallback response
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

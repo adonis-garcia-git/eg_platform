@@ -80,12 +80,21 @@ function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
 
 function NewChatButton() {
   const router = useRouter();
+  const { setConversationId } = useChatContext();
+
+  const handleNewChat = () => {
+    setConversationId(null);
+    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      window.history.pushState(null, "", "/");
+    }
+    router.push("/");
+  };
 
   return (
     <Button
       variant="outline"
       className="w-full justify-start gap-2"
-      onClick={() => router.push("/")}
+      onClick={handleNewChat}
     >
       <MessageSquarePlus className="h-4 w-4" />
       New Chat

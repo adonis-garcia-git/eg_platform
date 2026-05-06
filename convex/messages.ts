@@ -23,12 +23,12 @@ export const send = mutation({
     sources: v.optional(
       v.array(
         v.object({
-          chunkId: v.id("chunks"),
-          documentId: v.id("documents"),
+          chunkId: v.optional(v.id("chunks")),
+          documentId: v.optional(v.id("documents")),
           documentTitle: v.string(),
           snippet: v.string(),
           pageNumber: v.optional(v.number()),
-          score: v.number(),
+          score: v.optional(v.number()),
         })
       )
     ),
@@ -44,6 +44,7 @@ export const send = mutation({
         cachedResponse: v.optional(v.boolean()),
       })
     ),
+    flagged: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -53,6 +54,7 @@ export const send = mutation({
       content: args.content,
       sources: args.sources,
       metadata: args.metadata,
+      flagged: args.flagged,
       createdAt: now,
     });
 

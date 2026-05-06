@@ -45,3 +45,14 @@ export const getByMessage = query({
       .first();
   },
 });
+
+export const hasForMessage = query({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args) => {
+    const fb = await ctx.db
+      .query("feedback")
+      .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
+      .first();
+    return fb !== null;
+  },
+});

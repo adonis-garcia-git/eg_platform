@@ -84,13 +84,91 @@ export const getOverviewStats = query({
         ? Math.round(((totalQueries - priorTotal) / priorTotal) * 100)
         : 0;
 
+    const latencies = messages
+      .map((m) => m.metadata?.latencyMs)
+      .filter((l): l is number => typeof l === "number" && l > 0);
+    const avgResponseMs =
+      latencies.length > 0
+        ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
+        : 0;
+
     return {
       totalQueries,
       uniqueSessions,
       answerRate,
       avgConfidence,
       queryChange,
+      avgResponseMs,
     };
+  },
+});
+
+// ── 1c. getMonthlySpend ──────────────────────────────────────────────
+
+export const getMonthlySpend = query({
+  args: { courseId: v.id("courses") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const now = Date.now();
+    const monthStart = new Date(now);
+    monthStart.setUTCDate(1);
+    monthStart.setUTCHours(0, 0, 0, 0);
+    const fromMs = monthStart.getTime();
+
+    const messages = await getAssistantMessagesInRange(
+      ctx,
+      args.courseId,
+      fromMs,
+      now
+    );
+
+    let usd = 0;
+    for (const m of messages) {
+      const md = m.metadata;
+      if (!md) continue;
+      const tier = md.model.toLowerCase().includes("haiku")
+        ? { inputPerMTok: 1, outputPerMTok: 5 }
+        : { inputPerMTok: 3, outputPerMTok: 15 };
+      usd +=
+        (md.inputTokens * tier.inputPerMTok +
+          md.outputTokens * tier.outputPerMTok) /
+        1_000_000;
+    }
+
+    return { usd, messageCount: messages.length };
+  },
+});
+
+// ── 1b. getHourlyActivity ────────────────────────────────────────────
+
+export const getHourlyActivity = query({
+  args: {
+    courseId: v.id("courses"),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const now = Date.now();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const from = now - sevenDaysMs;
+
+    const messages = await getAssistantMessagesInRange(
+      ctx,
+      args.courseId,
+      from,
+      now
+    );
+
+    const totals = new Array(24).fill(0);
+    for (const m of messages) {
+      const hour = new Date(m.createdAt).getHours();
+      totals[hour] += 1;
+    }
+
+    return totals.map((count, hour) => ({
+      hour,
+      count: Math.round((count / 7) * 10) / 10,
+    }));
   },
 });
 
@@ -324,11 +402,14 @@ export const getDocumentUsage = query({
     const counts = new Map<string, { documentId: string; count: number }>();
     for (const msg of messages) {
       const sources = msg.sources as
-        | Array<{ documentId: string; documentTitle?: string }>
+        | Array<{ documentId?: string; documentTitle?: string }>
         | undefined;
       if (!sources) continue;
       const seenInThisMessage = new Set<string>();
       for (const src of sources) {
+        // Cached-source rows can be persisted without a documentId; skip
+        // those for usage analytics rather than crashing on db.get(undefined).
+        if (!src.documentId) continue;
         if (seenInThisMessage.has(src.documentId)) continue;
         seenInThisMessage.add(src.documentId);
         const entry = counts.get(src.documentId) ?? {
@@ -344,15 +425,16 @@ export const getDocumentUsage = query({
       (a, b) => b.count - a.count
     );
 
-    // Resolve titles
+    // Resolve titles + category
     const enriched = await Promise.all(
       entries.map(async (e) => {
-        const doc = await ctx.db.get(e.documentId as never);
+        const doc = (await ctx.db.get(e.documentId as never)) as unknown as
+          | { title?: string; category?: string }
+          | null;
         return {
           documentId: e.documentId,
-          title:
-            (doc as unknown as { title?: string } | null)?.title ??
-            "Unknown document",
+          title: doc?.title ?? "Unknown document",
+          category: doc?.category,
           count: e.count,
         };
       })

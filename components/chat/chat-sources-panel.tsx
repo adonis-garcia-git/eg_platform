@@ -1,0 +1,138 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { ChevronRight, ExternalLink, FileText } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import type { SourceBadgeData } from "@/components/ui/source-badge";
+
+const PdfThumbnail = dynamic(() => import("./pdf-thumbnail"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[180px] items-center justify-center bg-muted/40 text-xs text-muted-foreground">
+      Loading…
+    </div>
+  ),
+});
+
+interface ChatSourcesPanelProps {
+  sources: SourceBadgeData[];
+  open: boolean;
+  onClose: () => void;
+}
+
+export function ChatSourcesPanel({
+  sources,
+  open,
+  onClose,
+}: ChatSourcesPanelProps) {
+  return (
+    <aside
+      className={cn(
+        "flex h-full shrink-0 flex-col border-l border-border bg-[#FBF9FE] transition-[width] duration-300 ease-out",
+        open ? "w-[380px]" : "w-0 overflow-hidden"
+      )}
+      aria-hidden={!open}
+    >
+      <header className="flex items-center justify-between border-b border-border px-5 py-4">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">Sources</h3>
+          <p className="text-[11px] text-muted-foreground">
+            {sources.length === 0
+              ? "No sources cited"
+              : `${sources.length} cited in latest answer`}
+          </p>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onClose}
+          aria-label="Close sources panel"
+          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </Button>
+      </header>
+
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {sources.map((source, idx) => (
+          <SourceCard key={`${source.documentId}-${idx}`} source={source} />
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+function SourceCard({ source }: { source: SourceBadgeData }) {
+  const driveThumbnailUrl = source.driveFileId
+    ? `https://drive.google.com/thumbnail?id=${source.driveFileId}&sz=w800`
+    : null;
+  const isPdf =
+    source.mimeType === "application/pdf" || source.mimeType === undefined;
+  const openLink = source.driveWebViewLink ?? source.storageUrl ?? null;
+
+  const handleOpen = () => {
+    if (!openLink) return;
+    window.open(openLink, "_blank", "noopener,noreferrer");
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleOpen}
+      disabled={!openLink}
+      className={cn(
+        "group flex w-full flex-col overflow-hidden rounded-xl border border-border bg-white text-left shadow-sm transition-all",
+        openLink
+          ? "cursor-pointer hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
+          : "cursor-default"
+      )}
+    >
+      <div className="flex min-h-[180px] items-center justify-center overflow-hidden border-b border-border bg-muted/30">
+        {driveThumbnailUrl ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={driveThumbnailUrl}
+            alt={source.documentTitle}
+            referrerPolicy="no-referrer"
+            className="max-h-[260px] w-full object-contain"
+          />
+        ) : isPdf && source.storageUrl ? (
+          <PdfThumbnail
+            url={source.storageUrl}
+            pageNumber={1}
+            width={344}
+          />
+        ) : (
+          <div className="flex flex-col items-center gap-1.5 px-4 py-12 text-muted-foreground">
+            <FileText size={24} aria-hidden />
+            <p className="text-[11px]">No preview</p>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-col gap-1 px-3.5 py-3">
+        <div className="flex items-start justify-between gap-2">
+          <p className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">
+            {source.documentTitle}
+          </p>
+          {openLink && (
+            <ExternalLink
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+              aria-hidden
+            />
+          )}
+        </div>
+        {source.page !== undefined && (
+          <p className="text-[11px] text-muted-foreground">
+            Cited on page {source.page}
+          </p>
+        )}
+        {source.snippet && (
+          <p className="mt-1 line-clamp-2 text-[11px] italic leading-snug text-muted-foreground">
+            “{source.snippet}”
+          </p>
+        )}
+      </div>
+    </button>
+  );
+}

@@ -1,6 +1,7 @@
 import { ConvexError } from "convex/values";
 import type { QueryCtx, MutationCtx, ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { isDirectorEmail } from "../lib/access";
 
 type AnyCtx = QueryCtx | MutationCtx | ActionCtx;
 
@@ -43,4 +44,22 @@ export async function requireAdminAction(
     throw new ConvexError("Forbidden");
   }
   return { clerkId };
+}
+
+/**
+ * Throws unless the caller is the project director (matched by email,
+ * not by `role`, so the gate stays correct even if someone tampers with
+ * the users table). Used to lock down role-management mutations.
+ */
+export async function requireDirectorAction(
+  ctx: ActionCtx
+): Promise<{ clerkId: string; email: string }> {
+  const clerkId = await getCurrentClerkId(ctx);
+  const user = await ctx.runQuery(internal.users.getByClerkIdInternal, {
+    clerkId,
+  });
+  if (!user || !isDirectorEmail(user.email)) {
+    throw new ConvexError("Only the project director can change user roles");
+  }
+  return { clerkId, email: user.email };
 }

@@ -1,220 +1,187 @@
 "use client";
 
-import { formatDistanceToNow } from "date-fns";
-import {
-  Eye,
-  FileText,
-  MoreHorizontal,
-  RefreshCcw,
-  Trash2,
-} from "lucide-react";
+import { format, formatDistanceToNow } from "date-fns";
+import { Eye, FileText, Trash2 } from "lucide-react";
 import type { Doc } from "@/convex/_generated/dataModel";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { DocTypeIcon } from "@/components/admin/doc-type-icon";
+import { colorsForType, type TypeColor } from "@/lib/doc-type-colors";
+import { cn } from "@/lib/utils";
 
-const statusConfig = {
-  ready: {
-    label: "Ready",
-    className:
-      "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-  },
-  processing: {
-    label: "Processing",
-    className:
-      "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
-  },
-  uploading: {
-    label: "Uploading",
-    className:
-      "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
-  },
-  error: {
-    label: "Error",
-    className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-  },
-} as const;
-
-function StatusBadge({ doc }: { doc: Doc<"documents"> }) {
-  const config = statusConfig[doc.status];
-  const badge = (
-    <Badge variant="outline" className={config.className}>
-      {config.label}
-    </Badge>
-  );
-
-  if (doc.status === "error" && doc.errorMessage) {
-    return (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>{badge}</TooltipTrigger>
-          <TooltipContent className="max-w-xs">
-            <p>{doc.errorMessage}</p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    );
-  }
-
-  return badge;
-}
+const STATUS_COLORS: Record<string, { bg: string; text: string; label: string }> =
+  {
+    ready: { bg: "#F0FDF4", text: "#15803D", label: "Indexed" },
+    processing: { bg: "#FFFBEB", text: "#B45309", label: "Processing" },
+    uploading: { bg: "#FFFBEB", text: "#B45309", label: "Uploading" },
+    error: { bg: "#FFF1F2", text: "#BE123C", label: "Error" },
+  };
 
 interface DocumentTableProps {
   documents: Doc<"documents">[] | undefined;
-  onDeleteRequest: (doc: Doc<"documents">) => void;
+  selected: Set<string>;
+  onToggleSelect: (id: string) => void;
+  onToggleAll: () => void;
+  customColors?: Record<string, TypeColor>;
   onPreviewRequest: (doc: Doc<"documents">) => void;
-  onRetryRequest: (doc: Doc<"documents">) => void;
+  onDeleteRequest: (doc: Doc<"documents">) => void;
 }
 
 export function DocumentTable({
   documents,
-  onDeleteRequest,
+  selected,
+  onToggleSelect,
+  onToggleAll,
+  customColors,
   onPreviewRequest,
-  onRetryRequest,
+  onDeleteRequest,
 }: DocumentTableProps) {
   if (documents === undefined) {
     return (
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Title</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="hidden md:table-cell">Chunks</TableHead>
-              <TableHead className="hidden md:table-cell">Uploaded</TableHead>
-              <TableHead className="w-10" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {Array.from({ length: 5 }).map((_, i) => (
-              <TableRow key={i}>
-                <TableCell>
-                  <Skeleton className="h-4 w-40" />
-                </TableCell>
-                <TableCell>
-                  <Skeleton className="h-5 w-16" />
-                </TableCell>
-                <TableCell>
-                  <Skeleton className="h-5 w-20" />
-                </TableCell>
-                <TableCell className="hidden md:table-cell">
-                  <Skeleton className="h-4 w-8" />
-                </TableCell>
-                <TableCell className="hidden md:table-cell">
-                  <Skeleton className="h-4 w-24" />
-                </TableCell>
-                <TableCell>
-                  <Skeleton className="h-8 w-8" />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <div className="overflow-hidden rounded-xl border border-border bg-white">
+        <div className="space-y-2 p-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </div>
       </div>
     );
   }
 
   if (documents.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-md border border-dashed py-16 text-center">
-        <FileText className="text-muted-foreground mb-4 size-12" />
-        <h3 className="text-lg font-medium">No documents uploaded yet</h3>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Upload course documents to enable AI-powered Q&A.
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-white py-16 text-center">
+        <FileText className="mb-4 size-12 text-muted-foreground" />
+        <h3 className="text-lg font-bold">No documents yet</h3>
+        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+          Upload course documents to enable AI-powered Q&amp;A.
         </p>
       </div>
     );
   }
 
+  const allSelected = documents.every((d) => selected.has(d._id));
+
   return (
-    <div className="rounded-md border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Title</TableHead>
-            <TableHead>Category</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="hidden md:table-cell">Chunks</TableHead>
-            <TableHead className="hidden md:table-cell">Uploaded</TableHead>
-            <TableHead className="w-10" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {documents.map((doc) => (
-            <TableRow key={doc._id}>
-              <TableCell className="font-medium">{doc.title}</TableCell>
-              <TableCell>
-                {doc.category ? (
-                  <Badge variant="secondary" className="capitalize">
-                    {doc.category}
-                  </Badge>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
+    <div className="overflow-hidden rounded-xl border border-border bg-white">
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="bg-[#FAFAFA]">
+            <th className="w-10 border-b border-border py-2.5 pl-[18px] pr-3.5">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={onToggleAll}
+                className="h-[15px] w-[15px] cursor-pointer"
+                style={{ accentColor: "#57068C" }}
+              />
+            </th>
+            {["", "Document", "Type", "Chunks", "Uploaded", "Status", ""].map(
+              (h, i) => (
+                <th
+                  key={i}
+                  className="border-b border-border px-3.5 py-2.5 text-left text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground"
+                >
+                  {h}
+                </th>
+              )
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {documents.map((doc, i) => {
+            const isSelected = selected.has(doc._id);
+            const tc = colorsForType(doc.category, customColors);
+            const sc =
+              STATUS_COLORS[doc.status] ?? STATUS_COLORS.processing;
+            return (
+              <tr
+                key={doc._id}
+                className={cn(
+                  "transition-colors",
+                  i < documents.length - 1 && "border-b border-[#F9FAFB]",
+                  isSelected ? "bg-[#FAF5FF]" : "hover:bg-[#FAF8FE]"
                 )}
-              </TableCell>
-              <TableCell>
-                <StatusBadge doc={doc} />
-              </TableCell>
-              <TableCell className="hidden md:table-cell">
-                {doc.chunkCount}
-              </TableCell>
-              <TableCell className="text-muted-foreground hidden md:table-cell">
-                {formatDistanceToNow(doc.uploadedAt, { addSuffix: true })}
-              </TableCell>
-              <TableCell>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-xs">
-                      <MoreHorizontal />
-                      <span className="sr-only">Actions</span>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => onPreviewRequest(doc)}>
-                      <Eye />
-                      Preview text
-                    </DropdownMenuItem>
-                    {doc.status === "error" && (
-                      <DropdownMenuItem onClick={() => onRetryRequest(doc)}>
-                        <RefreshCcw />
-                        Retry processing
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onClick={() => onDeleteRequest(doc)}
+              >
+                <td className="py-2.5 pl-[18px] pr-3.5">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => onToggleSelect(doc._id)}
+                    className="h-[15px] w-[15px] cursor-pointer"
+                    style={{ accentColor: "#57068C" }}
+                  />
+                </td>
+                <td className="w-12 px-3.5 py-2.5">
+                  <DocTypeIcon
+                    type={doc.category}
+                    customColors={customColors}
+                    onClick={() => onPreviewRequest(doc)}
+                  />
+                </td>
+                <td className="max-w-[280px] px-3.5 py-2.5">
+                  <button
+                    onClick={() => onPreviewRequest(doc)}
+                    className="truncate text-left text-[13px] font-medium text-foreground hover:text-primary"
+                  >
+                    {doc.title}
+                  </button>
+                </td>
+                <td className="px-3.5 py-2.5">
+                  {doc.category ? (
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                      style={{ background: tc.bg, color: tc.text }}
                     >
-                      <Trash2 />
-                      Delete
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+                      {doc.category}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
+                </td>
+                <td className="px-3.5 py-2.5 font-mono text-[13px] text-muted-foreground">
+                  {doc.chunkCount > 0 ? doc.chunkCount : "—"}
+                </td>
+                <td
+                  className="whitespace-nowrap px-3.5 py-2.5 text-[13px] text-muted-foreground"
+                  title={format(doc.uploadedAt, "PPpp")}
+                >
+                  {formatDistanceToNow(doc.uploadedAt, { addSuffix: true })}
+                </td>
+                <td className="px-3.5 py-2.5">
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                    style={{ background: sc.bg, color: sc.text }}
+                  >
+                    <span
+                      className="h-[5px] w-[5px] rounded-full"
+                      style={{ background: "currentColor" }}
+                    />
+                    {sc.label}
+                  </span>
+                </td>
+                <td className="px-3.5 py-2.5">
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() => onPreviewRequest(doc)}
+                      className="rounded-md border border-border bg-white px-2 py-1 text-muted-foreground hover:text-foreground"
+                      aria-label="Preview"
+                    >
+                      <Eye size={14} />
+                    </button>
+                    <button
+                      onClick={() => onDeleteRequest(doc)}
+                      className="rounded-md border border-border bg-white px-2 py-1 text-muted-foreground hover:text-red-600"
+                      aria-label="Delete"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

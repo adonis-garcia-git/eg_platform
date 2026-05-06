@@ -3,6 +3,12 @@ import { PROMPT_VERSION } from "@/lib/constants";
 export { PROMPT_VERSION };
 
 export type ConfidenceLevel = "high" | "medium" | "low";
+export type FallbackBehavior = "eggbert" | "strict" | "general";
+
+export interface PromptOptions {
+  fallbackBehavior?: FallbackBehavior;
+  followUpEnabled?: boolean;
+}
 
 export const MULTI_QUERY_PROMPT = `A student asked this question about their university course: "{question}"
 
@@ -81,18 +87,49 @@ export function formatChunksForPrompt(chunks: ChunkForPrompt[]): string {
     .join("\n\n---\n\n");
 }
 
+const FALLBACK_OVERRIDES: Record<FallbackBehavior, string> = {
+  eggbert: "",
+  strict: `\n## FALLBACK MODE: STRICT
+If the answer is not present in the CONTEXT above, respond ONLY with:
+"I don't have that information in the course materials. Please consult your instructor or TA."
+Do not paraphrase. Do not offer general knowledge. Do not suggest where else to look.`,
+  general: `\n## FALLBACK MODE: GENERAL KNOWLEDGE ALLOWED
+If the answer is not in the CONTEXT, you MAY answer using general engineering knowledge, but:
+- Prefix the section with: "**General knowledge — verify with course materials:**"
+- Do not cite course documents for the general-knowledge portion.
+- Keep the response brief and recommend confirming with the instructor.`,
+};
+
 export function buildSystemPrompt(
   chunks: ChunkForPrompt[],
   confidenceLevel: ConfidenceLevel,
-  additionalInstructions?: string
+  additionalInstructions?: string,
+  options?: PromptOptions
 ): string {
   const retrievedChunks = formatChunksForPrompt(chunks);
   const confidenceNote = CONFIDENCE_NOTES[confidenceLevel];
+  const fallbackBehavior = options?.fallbackBehavior ?? "eggbert";
+  const followUpEnabled = options?.followUpEnabled ?? true;
 
-  const base = SYSTEM_PROMPT_TEMPLATE.replace(
+  let base = SYSTEM_PROMPT_TEMPLATE.replace(
     "{retrieved_chunks}",
     retrievedChunks
   ).replace("{confidence_note}", confidenceNote);
+
+  if (!followUpEnabled) {
+    // Strip the trailing follow-up instruction so the model doesn't emit one.
+    const idx = base.indexOf(
+      'After your answer, on a new line write exactly "FOLLOW_UP_SUGGESTIONS:"'
+    );
+    if (idx !== -1) {
+      base = base.slice(0, idx).trimEnd();
+    }
+  }
+
+  const fallbackOverride = FALLBACK_OVERRIDES[fallbackBehavior];
+  if (fallbackOverride) {
+    base = `${base}${fallbackOverride}`;
+  }
 
   const trimmed = additionalInstructions?.trim();
   if (!trimmed) return base;

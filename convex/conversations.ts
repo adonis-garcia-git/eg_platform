@@ -1,6 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireAdmin } from "./authHelpers";
+import { requireSuperadmin } from "./authHelpers";
 
 export const create = mutation({
   args: {
@@ -10,10 +10,16 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     const now = Date.now();
+    // Capture the signed-in student's Clerk id (the React client is wrapped in
+    // ConvexProviderWithClerk, so identity is present). Best-effort: store only
+    // when available so nothing breaks if ever called unauthenticated. This
+    // links the conversation to the student for Phase 4 weak-spot tracking.
+    const userId = (await ctx.auth.getUserIdentity())?.subject;
     return await ctx.db.insert("conversations", {
       courseId: args.courseId,
       sessionId: args.sessionId,
       title: args.title,
+      ...(userId ? { userId } : {}),
       createdAt: now,
       updatedAt: now,
     });
@@ -60,7 +66,7 @@ export const wipeForCourse = mutation({
     confirm: v.string(),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireSuperadmin(ctx);
 
     const course = await ctx.db.get(args.courseId);
     if (!course) throw new Error("Course not found");

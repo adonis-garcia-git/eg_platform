@@ -4,8 +4,11 @@ export const PROMPT_VERSION = "1.1.0";
 
 export const MODELS = {
   embedding: "qwen/qwen3-embedding-8b",
-  answer: "claude-sonnet-4-5-20250414",
+  answer: "claude-sonnet-4-6",
   utility: "claude-haiku-4-5-20251001",
+  // Vision-to-text for image ingestion (Phase 3). Sonnet gives the richest
+  // diagram reads; a valid id, so it never hits the stale answer-model 404.
+  vision: "claude-sonnet-4-6",
 } as const;
 
 export const RAG_CONFIG = {

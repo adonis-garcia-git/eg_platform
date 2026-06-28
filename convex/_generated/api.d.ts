@@ -22,6 +22,8 @@ import type * as documentCategories from "../documentCategories.js";
 import type * as documents from "../documents.js";
 import type * as email from "../email.js";
 import type * as emailHelpers from "../emailHelpers.js";
+import type * as evalCron from "../evalCron.js";
+import type * as evalData from "../evalData.js";
 import type * as feedback from "../feedback.js";
 import type * as ingest from "../ingest.js";
 import type * as messages from "../messages.js";
@@ -30,6 +32,8 @@ import type * as playground from "../playground.js";
 import type * as rateLimits from "../rateLimits.js";
 import type * as search from "../search.js";
 import type * as seed from "../seed.js";
+import type * as studentProfiles from "../studentProfiles.js";
+import type * as studentWork from "../studentWork.js";
 import type * as users from "../users.js";
 
 import type {
@@ -53,6 +57,8 @@ declare const fullApi: ApiFromModules<{
   documents: typeof documents;
   email: typeof email;
   emailHelpers: typeof emailHelpers;
+  evalCron: typeof evalCron;
+  evalData: typeof evalData;
   feedback: typeof feedback;
   ingest: typeof ingest;
   messages: typeof messages;
@@ -61,6 +67,8 @@ declare const fullApi: ApiFromModules<{
   rateLimits: typeof rateLimits;
   search: typeof search;
   seed: typeof seed;
+  studentProfiles: typeof studentProfiles;
+  studentWork: typeof studentWork;
   users: typeof users;
 }>;
 

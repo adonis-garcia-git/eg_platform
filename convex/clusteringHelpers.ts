@@ -1,5 +1,43 @@
 import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
+import type { MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { recordTopicEncounter } from "./studentProfiles";
+
+// Phase 4: link an answered exchange to its topic cluster, and record the
+// student's weak-spot encounter. Both are best-effort and only run when the
+// route passes a conversationId (i.e. tracking is enabled for the course).
+async function attributeToStudent(
+  ctx: MutationCtx,
+  opts: {
+    conversationId?: Id<"conversations">;
+    assistantMessageId?: Id<"messages">;
+    clusterId: Id<"queryClusters">;
+    courseId: Id<"courses">;
+    topicLabel: string;
+    wasAnswered: boolean;
+    confidenceScore: number;
+  }
+): Promise<void> {
+  if (opts.assistantMessageId) {
+    const msg = await ctx.db.get(opts.assistantMessageId);
+    if (msg?.metadata) {
+      await ctx.db.patch(opts.assistantMessageId, {
+        metadata: { ...msg.metadata, clusterId: opts.clusterId },
+      });
+    }
+  }
+  if (opts.conversationId) {
+    await recordTopicEncounter(ctx, {
+      conversationId: opts.conversationId,
+      clusterId: opts.clusterId,
+      courseId: opts.courseId,
+      topicLabel: opts.topicLabel,
+      wasAnswered: opts.wasAnswered,
+      confidenceScore: opts.confidenceScore,
+    });
+  }
+}
 
 // ── Internal mutation: increment existing cluster ─────────────────
 
@@ -9,6 +47,8 @@ export const incrementCluster = internalMutation({
     queryEmbedding: v.array(v.float64()),
     wasAnswered: v.boolean(),
     confidenceScore: v.number(),
+    conversationId: v.optional(v.id("conversations")),
+    assistantMessageId: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     const cluster = await ctx.db.get(args.clusterId);
@@ -40,6 +80,16 @@ export const incrementCluster = internalMutation({
       centroidEmbedding: newCentroid,
       lastUpdated: Date.now(),
     });
+
+    await attributeToStudent(ctx, {
+      conversationId: args.conversationId,
+      assistantMessageId: args.assistantMessageId,
+      clusterId: args.clusterId,
+      courseId: cluster.courseId,
+      topicLabel: cluster.label || cluster.canonicalQuestion,
+      wasAnswered: args.wasAnswered,
+      confidenceScore: args.confidenceScore,
+    });
   },
 });
 
@@ -52,9 +102,11 @@ export const createCluster = internalMutation({
     queryEmbedding: v.array(v.float64()),
     wasAnswered: v.boolean(),
     confidenceScore: v.number(),
+    conversationId: v.optional(v.id("conversations")),
+    assistantMessageId: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
-    await ctx.db.insert("queryClusters", {
+    const clusterId = await ctx.db.insert("queryClusters", {
       courseId: args.courseId,
       label: args.queryText,
       canonicalQuestion: args.queryText,
@@ -66,6 +118,16 @@ export const createCluster = internalMutation({
       lastUpdated: Date.now(),
       last24hCount: 1,
       isLabeled: false,
+    });
+
+    await attributeToStudent(ctx, {
+      conversationId: args.conversationId,
+      assistantMessageId: args.assistantMessageId,
+      clusterId,
+      courseId: args.courseId,
+      topicLabel: args.queryText,
+      wasAnswered: args.wasAnswered,
+      confidenceScore: args.confidenceScore,
     });
   },
 });

@@ -28,6 +28,12 @@ crons.cron(
 );
 
 crons.cron(
+  "nightly eval suite",
+  "0 4 * * *",
+  internal.evalCron.runNightly
+);
+
+crons.cron(
   "daily digest",
   "0 13 * * *",
   internal.email.sendDailyDigest

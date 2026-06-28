@@ -8,6 +8,7 @@ import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import pdfParse from "pdf-parse";
 import * as mammoth from "mammoth";
 import { MODELS, RAG_CONFIG } from "../lib/constants";
+import { requireSuperadminAction } from "./authHelpers";
 
 const CHUNK_SIZE = RAG_CONFIG.chunkSize;
 const CHUNK_OVERLAP = RAG_CONFIG.chunkOverlap;
@@ -18,6 +19,77 @@ const CHUNK_STORE_BATCH_SIZE = 50;
 const CONTEXT_SUMMARY_BATCH_SIZE = 5;
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY!;
+
+// Map a stored fileType (MIME type or short form) to a canonical image
+// media_type for the Anthropic vision API, or null if it is not an image.
+function imageMediaType(fileType: string): string | null {
+  const ft = fileType.toLowerCase();
+  if (ft === "image/png" || ft === "png") return "image/png";
+  if (ft === "image/jpeg" || ft === "image/jpg" || ft === "jpg" || ft === "jpeg")
+    return "image/jpeg";
+  if (ft === "image/webp" || ft === "webp") return "image/webp";
+  if (ft === "image/gif" || ft === "gif") return "image/gif";
+  return null;
+}
+
+const VISION_PROMPT = `You are describing a diagram, schematic, chart, or figure from a university course document so it can be retrieved and reasoned about as text.
+
+Write a thorough, self-contained description in plain prose. Cover:
+- The title or caption, if present.
+- Every labeled component, part, axis, and node, with its label.
+- The relationships, connections, or flow between components.
+- Axes, units, scales, and any quantitative values shown.
+- A verbatim transcription of any visible text, numbers, or equations.
+
+Do not add a preamble or commentary. Start directly with the description.`;
+
+// Describe an image with Claude vision and return the description as text.
+// The description is treated as the chunk content and embedded normally.
+async function describeImage(
+  fileBuffer: ArrayBuffer,
+  mediaType: string,
+  model: string
+): Promise<string> {
+  const base64 = Buffer.from(fileBuffer).toString("base64");
+
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": ANTHROPIC_API_KEY,
+      "anthropic-version": "2023-06-01",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 1024,
+      temperature: 0,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: mediaType,
+                data: base64,
+              },
+            },
+            { type: "text", text: VISION_PROMPT },
+          ],
+        },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Vision API error (${response.status}): ${errorText}`);
+  }
+
+  const data = await response.json();
+  return data.content[0].text;
+}
 
 async function extractText(
   fileBuffer: ArrayBuffer,
@@ -186,8 +258,25 @@ export const processDocument = internalAction({
       const fileResponse = await fetch(fileUrl);
       const fileBuffer = await fileResponse.arrayBuffer();
 
-      // Extract text from the file
-      const text = await extractText(fileBuffer, doc.fileType);
+      // Extract text from the file. For image documents, run Claude vision
+      // to produce a text description and keep a reference to the original
+      // image so it can be re-displayed in the source drawer.
+      const mediaTypeForVision = imageMediaType(doc.fileType);
+      const isImage = mediaTypeForVision !== null;
+      const chunkImageStorageId: Id<"_storage"> | undefined = isImage
+        ? doc.storageId
+        : undefined;
+
+      let text: string;
+      if (isImage) {
+        const course = await ctx.runQuery(internal.courses.getInternal, {
+          courseId: doc.courseId,
+        });
+        const visionModel = course?.settings.visionModel ?? MODELS.vision;
+        text = await describeImage(fileBuffer, mediaTypeForVision, visionModel);
+      } else {
+        text = await extractText(fileBuffer, doc.fileType);
+      }
       if (!text.trim()) {
         throw new Error("No text content could be extracted from the file");
       }
@@ -234,6 +323,12 @@ export const processDocument = internalAction({
             contextSummary: contextSummaries[i + batchIdx],
             metadata: {
               chunkIndex: i + batchIdx,
+              mediaType: (isImage ? "diagram" : "text") as
+                | "diagram"
+                | "text",
+              ...(chunkImageStorageId
+                ? { imageStorageId: chunkImageStorageId }
+                : {}),
             },
             embedding: embeddings[i + batchIdx],
             embeddingModel: EMBEDDING_MODEL,
@@ -273,6 +368,7 @@ export const reprocessCourse = action({
     courseId: v.id("courses"),
   },
   handler: async (ctx, args) => {
+    await requireSuperadminAction(ctx);
     // Set status to running
     await ctx.runMutation(internal.courses.setReembedStatus, {
       courseId: args.courseId,
@@ -386,6 +482,56 @@ export const checkReembedComplete = internalAction({
         retryCount: args.retryCount + 1,
       }
     );
+  },
+});
+
+// ── Phase 5: parse an uploaded student submission ─────────────────
+// Reuses the same extraction path as documents (text + image vision), then
+// stores the extracted text on the studentWork row for the review route.
+export const parseStudentWork = internalAction({
+  args: { workId: v.id("studentWork") },
+  handler: async (ctx, args) => {
+    const work = await ctx.runQuery(internal.studentWork.getInternal, {
+      workId: args.workId,
+    });
+    if (!work) return;
+
+    try {
+      const fileUrl = await ctx.storage.getUrl(work.storageId);
+      if (!fileUrl) {
+        throw new Error("File not found in storage");
+      }
+      const fileResponse = await fetch(fileUrl);
+      const fileBuffer = await fileResponse.arrayBuffer();
+
+      const mediaTypeForVision = imageMediaType(work.fileType);
+      let text: string;
+      if (mediaTypeForVision) {
+        const course = await ctx.runQuery(internal.courses.getInternal, {
+          courseId: work.courseId,
+        });
+        const visionModel = course?.settings.visionModel ?? MODELS.vision;
+        text = await describeImage(fileBuffer, mediaTypeForVision, visionModel);
+      } else {
+        text = await extractText(fileBuffer, work.fileType);
+      }
+
+      if (!text.trim()) {
+        throw new Error("No text content could be extracted from the file");
+      }
+
+      await ctx.runMutation(internal.studentWork.setParsed, {
+        workId: args.workId,
+        extractedText: text,
+        extractedCharCount: text.length,
+      });
+    } catch (error) {
+      await ctx.runMutation(internal.studentWork.setParseError, {
+        workId: args.workId,
+        errorMessage:
+          error instanceof Error ? error.message : "Failed to parse submission",
+      });
+    }
   },
 });
 

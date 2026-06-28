@@ -29,6 +29,15 @@ export const send = mutation({
           snippet: v.string(),
           pageNumber: v.optional(v.number()),
           score: v.optional(v.number()),
+          index: v.optional(v.number()),
+          verified: v.optional(v.boolean()),
+          verificationVerdict: v.optional(
+            v.union(
+              v.literal("supported"),
+              v.literal("partial"),
+              v.literal("unsupported")
+            )
+          ),
         })
       )
     ),
@@ -42,6 +51,15 @@ export const send = mutation({
         wasAnswered: v.boolean(),
         confidenceScore: v.number(),
         cachedResponse: v.optional(v.boolean()),
+        citationVerified: v.optional(v.boolean()),
+        unsupportedCitations: v.optional(v.number()),
+        workReviewContext: v.optional(
+          v.object({
+            workId: v.id("studentWork"),
+            workType: v.string(),
+            rubricDocumentId: v.id("documents"),
+          })
+        ),
       })
     ),
     flagged: v.optional(v.boolean()),

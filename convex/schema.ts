@@ -21,6 +21,12 @@ export default defineSchema({
       mqExpansions: v.optional(v.number()),
       llmRerank: v.optional(v.boolean()),
       semanticCache: v.optional(v.boolean()),
+      // Citation verifier (Phase 2): default-on unless explicitly false.
+      verifyCitations: v.optional(v.boolean()),
+      // Multimodal ingestion (Phase 3): vision model for image-to-text.
+      visionModel: v.optional(v.string()),
+      // Per-student weak-spot tracking (Phase 4): default-on unless false.
+      trackStudentProfiles: v.optional(v.boolean()),
       temperature: v.optional(v.number()),
       maxOutputTokens: v.optional(v.number()),
       streaming: v.optional(v.boolean()),
@@ -127,6 +133,11 @@ export default defineSchema({
       pageNumber: v.optional(v.number()),
       sectionHeading: v.optional(v.string()),
       chunkIndex: v.number(),
+      // Multimodal ingestion (Phase 3). Absent on existing text chunks.
+      mediaType: v.optional(
+        v.union(v.literal("text"), v.literal("diagram"), v.literal("image"))
+      ),
+      imageStorageId: v.optional(v.id("_storage")),
     }),
     embedding: v.array(v.float64()),
     embeddingModel: v.string(),
@@ -170,6 +181,17 @@ export default defineSchema({
           snippet: v.string(),
           pageNumber: v.optional(v.number()),
           score: v.optional(v.number()),
+          // Citation verifier (Phase 2). `index` is the 1-based chunk number
+          // the model cites as [n]; `verified` reflects the faithfulness check.
+          index: v.optional(v.number()),
+          verified: v.optional(v.boolean()),
+          verificationVerdict: v.optional(
+            v.union(
+              v.literal("supported"),
+              v.literal("partial"),
+              v.literal("unsupported")
+            )
+          ),
         })
       )
     ),
@@ -183,6 +205,22 @@ export default defineSchema({
         wasAnswered: v.boolean(),
         confidenceScore: v.number(),
         cachedResponse: v.optional(v.boolean()),
+        // Citation verifier (Phase 2).
+        citationVerified: v.optional(v.boolean()),
+        unsupportedCitations: v.optional(v.number()),
+        // Weak-spot tracking (Phase 4): the topic cluster this exchange was
+        // assigned to, patched in after clustering resolves. Lets a downvote
+        // attribute to the exact weak-spot topic.
+        clusterId: v.optional(v.id("queryClusters")),
+        // Work review (Phase 5): present when this assistant message is a
+        // rubric-aligned critique of an uploaded submission.
+        workReviewContext: v.optional(
+          v.object({
+            workId: v.id("studentWork"),
+            workType: v.string(),
+            rubricDocumentId: v.id("documents"),
+          })
+        ),
       })
     ),
     flagged: v.optional(v.boolean()),
@@ -204,6 +242,70 @@ export default defineSchema({
     .index("by_message", ["messageId"])
     .index("by_course", ["courseId"])
     .index("by_course_vote", ["courseId", "vote"]),
+
+  // ── Student Profiles (Phase 4: per-student weak spots) ───
+  // Sensitive (FERPA-adjacent). Each row is one student's own progress in
+  // one course. A "weak spot" is a topic cluster the student hits repeatedly
+  // with low answer-rate / low confidence / downvotes. Student-facing queries
+  // are strictly self-scoped; staff see aggregate-only views (no names).
+  studentProfiles: defineTable({
+    courseId: v.id("courses"),
+    clerkId: v.string(),
+    email: v.optional(v.string()),
+    name: v.optional(v.string()),
+    weakSpots: v.array(
+      v.object({
+        clusterId: v.id("queryClusters"),
+        topicLabel: v.string(),
+        count: v.number(),
+        unansweredCount: v.number(),
+        negativeFeedbackCount: v.number(),
+        avgConfidence: v.number(),
+        lastSeenAt: v.number(),
+      })
+    ),
+    messageCount: v.number(),
+    avgConfidence: v.number(),
+    upvotes: v.number(),
+    downvotes: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_course_clerk", ["courseId", "clerkId"])
+    .index("by_course", ["courseId"]),
+
+  // ── Student Work (Phase 5: work review submissions) ──────
+  // A file a student uploads for rubric-aligned critique. Self-scoped to the
+  // uploading student (FERPA-adjacent). The file lives in Convex storage; the
+  // parse action fills extractedText, then the review route grounds a critique.
+  studentWork: defineTable({
+    courseId: v.id("courses"),
+    clerkId: v.string(),
+    conversationId: v.id("conversations"),
+    workType: v.union(
+      v.literal("draft"),
+      v.literal("lab_report"),
+      v.literal("code")
+    ),
+    storageId: v.id("_storage"),
+    fileName: v.string(),
+    fileType: v.string(),
+    rubricDocumentId: v.id("documents"),
+    status: v.union(
+      v.literal("parsing"),
+      v.literal("ready"),
+      v.literal("reviewing"),
+      v.literal("reviewed"),
+      v.literal("error")
+    ),
+    extractedText: v.optional(v.string()),
+    extractedCharCount: v.optional(v.number()),
+    errorMessage: v.optional(v.string()),
+    reviewMessageId: v.optional(v.id("messages")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_course_clerk", ["courseId", "clerkId"])
+    .index("by_conversation", ["conversationId"]),
 
   // ── Query Clusters (for analytics) ───────────────────────
   queryClusters: defineTable({
@@ -259,6 +361,77 @@ export default defineSchema({
     count: v.number(),
     recentTimestamps: v.optional(v.array(v.number())),
   }).index("by_session_date", ["sessionId", "date"]),
+
+  // ── Golden Questions (eval harness ground truth) ─────────
+  goldenQuestions: defineTable({
+    courseId: v.id("courses"),
+    question: v.string(),
+    // Expected retrieval targets. Titles are the primary signal (stable
+    // across re-embeds); chunk ids are optional and more precise.
+    expectedDocumentTitles: v.array(v.string()),
+    expectedChunkIds: v.optional(v.array(v.id("chunks"))),
+    // Expected answer behavior.
+    shouldBeAnswered: v.boolean(),
+    minConfidence: v.optional(v.number()),
+    notes: v.optional(v.string()),
+    createdBy: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_course", ["courseId"]),
+
+  // ── Eval Runs (one config snapshot per run) ──────────────
+  evalRuns: defineTable({
+    courseId: v.id("courses"),
+    label: v.string(),
+    // Config snapshot so two runs are comparable.
+    promptVersion: v.string(),
+    answerModel: v.string(),
+    utilityModel: v.string(),
+    topK: v.number(),
+    similarityThreshold: v.number(),
+    embeddingModel: v.string(),
+    // Rolled-up results (filled in when the run completes).
+    status: v.union(
+      v.literal("running"),
+      v.literal("complete"),
+      v.literal("error")
+    ),
+    questionCount: v.number(),
+    passCount: v.number(),
+    avgRecall: v.optional(v.number()),
+    avgMrr: v.optional(v.number()),
+    avgFaithfulness: v.optional(v.number()),
+    avgLatencyMs: v.optional(v.number()),
+    errorMessage: v.optional(v.string()),
+    triggeredBy: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_course", ["courseId"])
+    .index("by_course_created", ["courseId", "createdAt"]),
+
+  // ── Eval Results (per question per run) ──────────────────
+  evalResults: defineTable({
+    runId: v.id("evalRuns"),
+    goldenQuestionId: v.id("goldenQuestions"),
+    courseId: v.id("courses"),
+    question: v.string(),
+    // Actual retrieval.
+    actualChunkIds: v.array(v.id("chunks")),
+    actualDocumentTitles: v.array(v.string()),
+    actualConfidence: v.number(),
+    wasAnswered: v.boolean(),
+    // Metrics.
+    recallAtK: v.number(),
+    mrr: v.number(),
+    faithfulnessScore: v.number(),
+    passed: v.boolean(),
+    failReason: v.optional(v.string()),
+    answerPreview: v.optional(v.string()),
+    latencyMs: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_run", ["runId"])
+    .index("by_golden", ["goldenQuestionId"]),
 
   // ── Users (synced from Clerk) ────────────────────────────
   users: defineTable({

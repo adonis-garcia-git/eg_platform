@@ -24,6 +24,8 @@ export interface RetrievedChunk {
     pageNumber?: number;
     sectionHeading?: string;
     chunkIndex: number;
+    mediaType?: "text" | "diagram" | "image";
+    imageStorageId?: Id<"_storage">;
   };
   embeddingModel: string;
 }

@@ -7,6 +7,7 @@ import {
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
+import { requireSuperadmin } from "./authHelpers";
 
 const CACHE_TTL_MS = 48 * 60 * 60 * 1000; // 48 hours
 const CACHE_SIMILARITY_THRESHOLD = 0.95;
@@ -102,6 +103,7 @@ export const clearByCourse = mutation({
     courseId: v.id("courses"),
   },
   handler: async (ctx, args) => {
+    await requireSuperadmin(ctx);
     const entries = await ctx.db
       .query("semanticCache")
       .withIndex("by_course", (q) => q.eq("courseId", args.courseId))

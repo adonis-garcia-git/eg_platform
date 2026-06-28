@@ -20,11 +20,35 @@ export function ChatInterface() {
   const { sessionId, courseId, courseLoading, conversationId, setConversationId } =
     useChatContext();
   const createConversation = useMutation(api.conversations.create);
+  const generateUploadUrl = useMutation(api.studentWork.generateUploadUrl);
+  const createWork = useMutation(api.studentWork.create);
   const [inputValue, setInputValue] = useState("");
   const [rateLimitMessage, setRateLimitMessage] = useState<string | null>(null);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+
+  // Phase 5: work-review attachment state.
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  const [workType, setWorkType] = useState<
+    "draft" | "lab_report" | "code"
+  >("lab_report");
+  const [selectedRubricId, setSelectedRubricId] = useState<string>("");
+  const [pendingReview, setPendingReview] = useState<{
+    workId: Id<"studentWork">;
+    rubricDocumentId: string;
+    workType: string;
+    note: string;
+  } | null>(null);
+
+  const rubricOptions = useQuery(
+    api.documents.listByCategoryPublic,
+    courseId ? { courseId, category: "Rubrics" } : "skip"
+  );
+  const watchedWork = useQuery(
+    api.studentWork.get,
+    pendingReview ? { workId: pendingReview.workId } : "skip"
+  );
 
   // Load existing messages when viewing a conversation
   const existingMessages = useQuery(
@@ -69,7 +93,13 @@ export function ChatInterface() {
         documentTitle: string;
         snippet: string;
         pageNumber?: number;
+        index?: number;
+        verified?: boolean;
       }>;
+      metadata?: {
+        citationVerified?: boolean;
+        unsupportedCitations?: number;
+      };
     };
     const convex = existingMessages as ConvexMessage[];
 
@@ -80,24 +110,44 @@ export function ChatInterface() {
           { type: "text" as const, text: msg.content },
         ];
         if (msg.role === "assistant" && msg.sources?.length) {
-          const seen = new Set<string>();
-          const deduped = msg.sources.filter((s) => {
-            const key = s.documentId ?? s.documentTitle;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
+          // Keep numbered (verified) sources in order; dedupe only legacy ones.
+          const hasIndexed = msg.sources.some((s) => s.index !== undefined);
+          let list = msg.sources;
+          if (hasIndexed) {
+            list = [...msg.sources].sort(
+              (a, b) => (a.index ?? 0) - (b.index ?? 0)
+            );
+          } else {
+            const seen = new Set<string>();
+            list = msg.sources.filter((s) => {
+              const key = s.documentId ?? s.documentTitle;
+              if (seen.has(key)) return false;
+              seen.add(key);
+              return true;
+            });
+          }
           parts.push({
             type: "data-sources",
             data: {
-              sources: deduped.map((s) => ({
+              sources: list.map((s) => ({
                 documentId: s.documentId,
                 documentTitle: s.documentTitle,
                 page: s.pageNumber,
                 snippet: s.snippet,
+                index: s.index,
+                verified: s.verified,
               })),
             },
           } as UIMessage["parts"][number]);
+          if (msg.metadata?.citationVerified !== undefined) {
+            parts.push({
+              type: "data-verified",
+              data: {
+                verified: msg.metadata.citationVerified,
+                unsupported: msg.metadata.unsupportedCitations ?? 0,
+              },
+            } as UIMessage["parts"][number]);
+          }
         }
         return {
           id: msg._id,
@@ -345,6 +395,112 @@ export function ChatInterface() {
     ]
   );
 
+  // Phase 5: submit an attached file for rubric-aligned review. Uploads the
+  // file, creates the studentWork row (which schedules parsing), then waits for
+  // parsing to finish (via the watchedWork query effect below) before sending.
+  const submitReview = useCallback(async () => {
+    if (!courseId || !attachedFile || !selectedRubricId) return;
+    const note = inputValue.trim();
+
+    setRateLimitMessage(null);
+    setInputValue("");
+    setPendingUserText(note || `Please review my ${attachedFile.name}.`);
+
+    try {
+      let convId: Id<"conversations"> = conversationId!;
+      if (!conversationId) {
+        convId = await createConversation({ courseId, sessionId });
+        window.history.pushState(null, "", `/chat/${convId}`);
+        setConversationId(convId);
+      }
+
+      const uploadUrl = await generateUploadUrl();
+      const res = await fetch(uploadUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": attachedFile.type || "application/octet-stream",
+        },
+        body: attachedFile,
+      });
+      if (!res.ok) throw new Error("Upload failed");
+      const { storageId } = await res.json();
+
+      const workId = await createWork({
+        courseId,
+        conversationId: convId,
+        workType,
+        storageId,
+        fileName: attachedFile.name,
+        fileType: attachedFile.type || "text/plain",
+        rubricDocumentId: selectedRubricId as Id<"documents">,
+      });
+
+      setPendingReview({
+        workId,
+        rubricDocumentId: selectedRubricId,
+        workType,
+        note,
+      });
+      setAttachedFile(null);
+    } catch (err) {
+      console.error("[review] submit failed:", err);
+      setPendingUserText(null);
+      setRateLimitMessage(
+        "Couldn't upload that file. Please try again with a PDF, document, image, or text file."
+      );
+    }
+  }, [
+    courseId,
+    attachedFile,
+    selectedRubricId,
+    inputValue,
+    conversationId,
+    sessionId,
+    createConversation,
+    setConversationId,
+    generateUploadUrl,
+    createWork,
+    workType,
+  ]);
+
+  // Once the uploaded submission is parsed, send the review request; the
+  // critique streams back as a normal assistant message.
+  useEffect(() => {
+    if (!pendingReview || !watchedWork) return;
+    if (watchedWork.status === "ready") {
+      const { rubricDocumentId, workType: wt, note } = pendingReview;
+      const convId = conversationId;
+      setPendingReview(null);
+      sendMessage(
+        { text: note || `Please review my ${wt.replace("_", " ")}.` },
+        {
+          body: {
+            courseId,
+            conversationId: convId,
+            sessionId,
+            workId: pendingReview.workId,
+            rubricDocumentId,
+            workType: wt,
+          },
+        }
+      );
+    } else if (watchedWork.status === "error") {
+      setPendingReview(null);
+      setPendingUserText(null);
+      setRateLimitMessage(
+        watchedWork.errorMessage ??
+          "Couldn't read that file. Please try a different format."
+      );
+    }
+  }, [pendingReview, watchedWork, conversationId, courseId, sessionId, sendMessage]);
+
+  // Default the rubric selection to the first available rubric.
+  useEffect(() => {
+    if (!selectedRubricId && rubricOptions && rubricOptions.length > 0) {
+      setSelectedRubricId(rubricOptions[0]._id);
+    }
+  }, [rubricOptions, selectedRubricId]);
+
   const handleSuggestionClick = useCallback(
     (suggestion: string) => {
       doSend(suggestion);
@@ -353,8 +509,12 @@ export function ChatInterface() {
   );
 
   const onSubmit = useCallback(() => {
-    doSend(inputValue);
-  }, [doSend, inputValue]);
+    if (attachedFile) {
+      submitReview();
+    } else {
+      doSend(inputValue);
+    }
+  }, [attachedFile, submitReview, doSend, inputValue]);
 
   const isLoadingHistory =
     conversationId !== null && existingMessages === undefined;
@@ -410,8 +570,20 @@ export function ChatInterface() {
           value={inputValue}
           onChange={setInputValue}
           onSubmit={onSubmit}
-          isLoading={status === "submitted" || status === "streaming"}
+          isLoading={
+            status === "submitted" ||
+            status === "streaming" ||
+            pendingReview !== null
+          }
           disabled={noCourse || feedbackBlocking}
+          attachedFile={attachedFile}
+          onAttach={setAttachedFile}
+          onClearAttach={() => setAttachedFile(null)}
+          workType={workType}
+          onWorkTypeChange={setWorkType}
+          rubricOptions={rubricOptions ?? []}
+          selectedRubricId={selectedRubricId}
+          onSelectRubric={setSelectedRubricId}
         />
       </div>
 

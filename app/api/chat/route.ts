@@ -1,5 +1,4 @@
 import {
-  streamText,
   generateText,
   convertToModelMessages,
   createUIMessageStream,
@@ -13,9 +12,15 @@ import { api } from "@/convex/_generated/api";
 import { retrieveChunks } from "@/lib/rag/retriever";
 import {
   buildSystemPrompt,
+  buildReviewPrompt,
   PROMPT_VERSION,
   QUERY_REFORMULATION_PROMPT,
 } from "@/lib/rag/prompt";
+import {
+  extractCitations,
+  verifyCitations,
+  repairAnswer,
+} from "@/lib/rag/verifier";
 import {
   MODELS,
   FALLBACK_PHRASE,
@@ -49,6 +54,10 @@ const requestSchema = z.object({
   courseId: z.string(),
   sessionId: z.string(),
   conversationId: z.string(),
+  // Phase 5: work-review mode (present when a submission is attached).
+  workId: z.string().optional(),
+  rubricDocumentId: z.string().optional(),
+  workType: z.enum(["draft", "lab_report", "code"]).optional(),
   // AI SDK v6 sends these extra fields
   id: z.string().optional(),
   trigger: z.string().optional(),
@@ -162,10 +171,12 @@ export async function POST(req: Request) {
     });
   }
 
-  const { messages, courseId, sessionId, conversationId } = parsed.data;
+  const { messages, courseId, sessionId, conversationId, workId, rubricDocumentId, workType } =
+    parsed.data;
   const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL!;
   const client = new ConvexHttpClient(convexUrl);
   const convId = conversationId as Id<"conversations">;
+  const reviewMode = !!(workId && rubricDocumentId && workType);
 
   // ── Per-course rate limit (falls back to default) ──────────
   const course = await client.query(api.courses.getById, {
@@ -236,6 +247,307 @@ export async function POST(req: Request) {
     content: lastUserText,
     flagged: flagged ? true : undefined,
   });
+
+  // ── Phase 5: work-review mode ──────────────────────────────
+  // A submission is attached. Skip the semantic cache (never cache a
+  // per-submission critique), ground the critique in the chosen rubric plus
+  // supporting corpus, then reuse the same verify → emit → persist pattern.
+  if (reviewMode) {
+    const reviewSecret = process.env.INGEST_SECRET ?? "";
+    const startTime = Date.now();
+    try {
+      await client.mutation(api.studentWork.setReviewStatus, {
+        workId: workId as Id<"studentWork">,
+        secret: reviewSecret,
+        status: "reviewing",
+      });
+
+      const work = await client.query(api.studentWork.getForReview, {
+        workId: workId as Id<"studentWork">,
+        secret: reviewSecret,
+      });
+      if (!work || !work.extractedText.trim()) {
+        throw new Error("Submission has no readable content to review.");
+      }
+
+      const rubricChunksRaw = await client.query(
+        api.studentWork.getRubricChunks,
+        {
+          rubricDocumentId: rubricDocumentId as Id<"documents">,
+          secret: reviewSecret,
+        }
+      );
+      const rubricTitle = rubricChunksRaw[0]?.documentTitle ?? "Rubric";
+      const workTypeLabel = (workType as string).replace("_", " ");
+
+      // Supporting corpus retrieval (rubric is read in full, not by similarity).
+      const corpus = await retrieveChunks(
+        `${workTypeLabel} grading requirements and criteria: ${rubricTitle}`,
+        courseId as Id<"courses">,
+        convexUrl,
+        undefined,
+        {
+          topK: course?.settings?.topK,
+          similarityThreshold: course?.settings?.similarityThreshold,
+          utilityModel,
+        }
+      );
+
+      type ReviewChunk = {
+        _id: Id<"chunks">;
+        _score: number;
+        documentId: Id<"documents">;
+        documentTitle: string;
+        content: string;
+        metadata: { pageNumber?: number; sectionHeading?: string; chunkIndex: number };
+      };
+      const rubricChunks: ReviewChunk[] = rubricChunksRaw
+        .slice(0, 12)
+        .map((c) => ({
+          _id: c._id as Id<"chunks">,
+          _score: 1,
+          documentId: c.documentId as Id<"documents">,
+          documentTitle: c.documentTitle,
+          content: c.content,
+          metadata: c.metadata,
+        }));
+      // Rubric first (so its criteria get the low [n] numbers), then corpus,
+      // excluding any corpus chunk already present from the rubric document.
+      const rubricIds = new Set(rubricChunks.map((c) => c._id as string));
+      const corpusChunks: ReviewChunk[] = corpus.chunks
+        .filter((c) => !rubricIds.has(c._id as string))
+        .slice(0, 6)
+        .map((c) => ({
+          _id: c._id,
+          _score: c._score,
+          documentId: c.documentId,
+          documentTitle: c.documentTitle,
+          content: c.content,
+          metadata: c.metadata,
+        }));
+      const reviewChunks: ReviewChunk[] = [...rubricChunks, ...corpusChunks];
+
+      const system = buildReviewPrompt(
+        reviewChunks,
+        workType as string,
+        work.extractedText
+      );
+
+      const maxOut = settings?.maxOutputTokens ?? 1500;
+      const verifyEnabled = settings?.verifyCitations !== false;
+
+      const gen = await withModelFallback("answer", answerModel, (modelId) =>
+        generateText({
+          model: anthropic(modelId),
+          system,
+          prompt:
+            lastUserText.trim() ||
+            `Please review my ${workTypeLabel} against the rubric.`,
+          temperature: 0,
+          maxOutputTokens: maxOut,
+          experimental_telemetry: {
+            isEnabled: true,
+            functionId: "rag-work-review",
+            metadata: { courseId, sessionId, conversationId },
+          },
+        })
+      );
+
+      let fullText = gen.text;
+      let inputTokens = gen.usage.inputTokens ?? 0;
+      let outputTokens = gen.usage.outputTokens ?? 0;
+      let cleanedText = stripFollowUpSuggestions(fullText);
+
+      let citationVerified = true;
+      let unsupportedCount = 0;
+      let perChunkVerified: Record<number, boolean> = {};
+      if (verifyEnabled) {
+        const citations = extractCitations(cleanedText);
+        if (citations.length > 0) {
+          let verification = await verifyCitations(
+            citations,
+            reviewChunks,
+            utilityModel
+          );
+          if (!verification.citationVerified) {
+            const repaired = await repairAnswer(
+              system,
+              lastUserText || `Review my ${workTypeLabel}.`,
+              cleanedText,
+              verification.unsupportedClaims,
+              answerModel,
+              maxOut
+            );
+            fullText = repaired.text;
+            inputTokens += repaired.inputTokens;
+            outputTokens += repaired.outputTokens;
+            cleanedText = stripFollowUpSuggestions(fullText);
+            verification = await verifyCitations(
+              extractCitations(cleanedText),
+              reviewChunks,
+              utilityModel
+            );
+          }
+          citationVerified = verification.citationVerified;
+          unsupportedCount = verification.unsupportedCount;
+          perChunkVerified = verification.perChunkVerified;
+        }
+      }
+
+      // Cited-only display sources, numbered to match inline [n] markers.
+      const indexedSources = reviewChunks.map((c, i) => ({
+        chunkId: c._id,
+        documentId: c.documentId,
+        documentTitle: c.documentTitle,
+        snippet: c.content.slice(0, 200),
+        pageNumber: c.metadata.pageNumber,
+        score: c._score,
+        index: i + 1,
+        verified: perChunkVerified[i + 1],
+      }));
+      const citedIndexSet = new Set(
+        extractCitations(cleanedText)
+          .map((c) => c.chunkIndex)
+          .filter((n) => n >= 1 && n <= reviewChunks.length)
+      );
+      const displaySources =
+        citedIndexSet.size > 0
+          ? indexedSources.filter((s) => citedIndexSet.has(s.index))
+          : indexedSources.slice(0, 1);
+
+      // Persist the critique as an assistant message.
+      const reviewMessageId = await client.mutation(api.messages.send, {
+        conversationId: convId,
+        role: "assistant",
+        content: cleanedText,
+        sources: displaySources.map((s) => ({
+          chunkId: s.chunkId,
+          documentId: s.documentId,
+          documentTitle: s.documentTitle,
+          snippet: s.snippet,
+          pageNumber: s.pageNumber,
+          score: s.score,
+          index: s.index,
+          verified: s.verified,
+        })),
+        metadata: {
+          model: answerModel,
+          promptVersion: PROMPT_VERSION,
+          inputTokens,
+          outputTokens,
+          latencyMs: Date.now() - startTime,
+          wasAnswered: true,
+          confidenceScore: corpus.confidenceScore,
+          citationVerified,
+          unsupportedCitations: unsupportedCount,
+          workReviewContext: {
+            workId: workId as Id<"studentWork">,
+            workType: workType as string,
+            rubricDocumentId: rubricDocumentId as Id<"documents">,
+          },
+        },
+      });
+
+      await client.mutation(api.studentWork.setReviewStatus, {
+        workId: workId as Id<"studentWork">,
+        secret: reviewSecret,
+        status: "reviewed",
+        reviewMessageId,
+      });
+
+      // Enrich sources with drive links for the drawer.
+      const uniqueDocIds = Array.from(
+        new Set(displaySources.map((s) => s.documentId as string))
+      ) as Id<"documents">[];
+      let docLinks: Record<
+        string,
+        {
+          driveWebViewLink?: string;
+          driveFileId?: string;
+          mimeType?: string;
+          storageUrl?: string;
+        }
+      > = {};
+      if (uniqueDocIds.length > 0) {
+        try {
+          docLinks = await client.query(api.documents.getDriveLinksPublic, {
+            documentIds: uniqueDocIds,
+          });
+        } catch {
+          // Non-fatal.
+        }
+      }
+
+      const followUps = parseFollowUpSuggestions(fullText);
+      const partId = "review-0";
+      const stream = createUIMessageStream({
+        execute: async ({ writer }) => {
+          writer.write({ type: "text-start", id: partId });
+          writer.write({ type: "text-delta", id: partId, delta: cleanedText });
+          writer.write({ type: "text-end", id: partId });
+
+          if (displaySources.length > 0) {
+            writer.write({
+              type: "data-sources",
+              data: {
+                sources: displaySources.map((s) => ({
+                  documentId: s.documentId,
+                  documentTitle: s.documentTitle,
+                  page: s.pageNumber,
+                  snippet: s.snippet,
+                  index: s.index,
+                  verified: s.verified,
+                  driveWebViewLink:
+                    docLinks[s.documentId as string]?.driveWebViewLink,
+                  driveFileId: docLinks[s.documentId as string]?.driveFileId,
+                  mimeType: docLinks[s.documentId as string]?.mimeType,
+                  storageUrl: docLinks[s.documentId as string]?.storageUrl,
+                })),
+              },
+            });
+          }
+
+          if (verifyEnabled) {
+            writer.write({
+              type: "data-verified",
+              data: { verified: citationVerified, unsupported: unsupportedCount },
+            });
+          }
+
+          if (followUps.length > 0) {
+            writer.write({
+              type: "data-followups",
+              data: { suggestions: followUps },
+            });
+          }
+
+          writer.write({ type: "finish", finishReason: "stop" });
+        },
+      });
+
+      return createUIMessageStreamResponse({
+        stream,
+        headers: { "X-Conversation-Id": convId },
+      });
+    } catch (err) {
+      await client
+        .mutation(api.studentWork.setReviewStatus, {
+          workId: workId as Id<"studentWork">,
+          secret: reviewSecret,
+          status: "error",
+          errorMessage:
+            err instanceof Error ? err.message : "Review failed",
+        })
+        .catch(() => {});
+      return new Response(
+        JSON.stringify({
+          error:
+            "Sorry, I couldn't review that submission. Please try again or check the file.",
+        }),
+        { status: 500, headers: { "Content-Type": "application/json" } }
+      );
+    }
+  }
 
   // ── Embed query (shared across cache check + retrieval) ────
   const queryEmbedding = await embedQueryEdge(lastUserText);
@@ -400,175 +712,275 @@ export async function POST(req: Request) {
     messages as unknown as UIMessage[]
   );
 
-  // Build sources array up front so we can emit it on the stream after
-  // the text finishes; the same array is persisted in onFinish.
-  const sources = chunks.map((chunk) => ({
+  // ── Generate the full answer, verify citations, then emit ──
+  // We buffer the draft (like the semantic-cache path above) so the verifier
+  // can cross-check every [n] citation before the student sees any text. The
+  // ThinkingIndicator (driven by status === "submitted") covers the wait.
+  const verifyEnabled = settings?.verifyCitations !== false;
+  const maxOut = settings?.maxOutputTokens ?? 1000;
+
+  const gen = await withModelFallback("answer", answerModel, (modelId) =>
+    generateText({
+      model: anthropic(modelId),
+      system,
+      messages: modelMessages,
+      temperature: 0,
+      maxOutputTokens: maxOut,
+      experimental_telemetry: {
+        isEnabled: true,
+        functionId: "rag-chat",
+        metadata: {
+          courseId,
+          sessionId,
+          conversationId,
+          chunksRetrieved: chunks.length,
+          confidenceLevel,
+          confidenceScore,
+        },
+      },
+    })
+  );
+
+  let fullText = gen.text;
+  let inputTokens = gen.usage.inputTokens ?? 0;
+  let outputTokens = gen.usage.outputTokens ?? 0;
+  let cleanedText = stripFollowUpSuggestions(fullText);
+
+  // Verify every [n] against its chunk; on any unsupported citation,
+  // regenerate once with the offending claims, re-verify, then flag residual.
+  let citationVerified = true;
+  let unsupportedCount = 0;
+  let perChunkVerified: Record<number, boolean> = {};
+  if (verifyEnabled) {
+    const citations = extractCitations(cleanedText);
+    if (citations.length > 0) {
+      let verification = await verifyCitations(citations, chunks, utilityModel);
+      if (!verification.citationVerified) {
+        const repaired = await repairAnswer(
+          system,
+          lastUserText,
+          cleanedText,
+          verification.unsupportedClaims,
+          answerModel,
+          maxOut
+        );
+        fullText = repaired.text;
+        inputTokens += repaired.inputTokens;
+        outputTokens += repaired.outputTokens;
+        cleanedText = stripFollowUpSuggestions(fullText);
+        verification = await verifyCitations(
+          extractCitations(cleanedText),
+          chunks,
+          utilityModel
+        );
+      }
+      citationVerified = verification.citationVerified;
+      unsupportedCount = verification.unsupportedCount;
+      perChunkVerified = verification.perChunkVerified;
+    }
+  }
+
+  const wasAnswered = !cleanedText.includes(FALLBACK_PHRASE);
+  const latencyMs = Date.now() - startTime;
+
+  // Sources numbered to match inline [n] markers, carrying the verified flag.
+  // When the answer cited passages, show only the cited ones (numbered);
+  // otherwise fall back to deduped retrieved sources (legacy display).
+  type DisplaySource = {
+    chunkId: Id<"chunks">;
+    documentId: Id<"documents">;
+    documentTitle: string;
+    snippet: string;
+    pageNumber?: number;
+    score: number;
+    index?: number;
+    verified?: boolean;
+    mediaType?: string;
+  };
+  const indexedSources: DisplaySource[] = chunks.map((chunk, i) => ({
     chunkId: chunk._id,
     documentId: chunk.documentId,
     documentTitle: chunk.documentTitle,
     snippet: chunk.content.slice(0, 200),
     pageNumber: chunk.metadata.pageNumber,
     score: chunk._score,
+    index: i + 1,
+    verified: perChunkVerified[i + 1],
+    mediaType: chunk.metadata.mediaType,
   }));
+
+  const citedIndexSet = new Set(
+    extractCitations(cleanedText)
+      .map((c) => c.chunkIndex)
+      .filter((n) => n >= 1 && n <= chunks.length)
+  );
+
+  let displaySources: DisplaySource[];
+  if (citedIndexSet.size > 0) {
+    displaySources = indexedSources.filter((s) => citedIndexSet.has(s.index!));
+  } else {
+    const seen = new Set<string>();
+    displaySources = indexedSources
+      .filter((s) => {
+        const key = s.documentId as string;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((s) => ({ ...s, index: undefined, verified: undefined }));
+  }
+
+  // ── Persist + side effects (cache only when grounded) ──────
+  const assistantMessageId = await client.mutation(api.messages.send, {
+    conversationId: convId,
+    role: "assistant",
+    content: cleanedText,
+    sources:
+      displaySources.length > 0
+        ? displaySources.map((s) => ({
+            chunkId: s.chunkId,
+            documentId: s.documentId,
+            documentTitle: s.documentTitle,
+            snippet: s.snippet,
+            pageNumber: s.pageNumber,
+            score: s.score,
+            index: s.index,
+            verified: s.verified,
+          }))
+        : undefined,
+    metadata: {
+      model: answerModel,
+      promptVersion: PROMPT_VERSION,
+      inputTokens,
+      outputTokens,
+      latencyMs,
+      wasAnswered,
+      confidenceScore,
+      citationVerified,
+      unsupportedCitations: unsupportedCount,
+    },
+  });
+
+  // Only cache grounded answers — never serve an unverified response later.
+  if (citationVerified) {
+    client
+      .mutation(api.cache.storeCache, {
+        courseId: courseId as Id<"courses">,
+        queryEmbedding: usedEmbedding,
+        queryText: lastUserText,
+        responseText: fullText,
+        sources: displaySources.map((s) => ({
+          documentTitle: s.documentTitle,
+          snippet: s.snippet,
+        })),
+      })
+      .catch(() => {});
+  }
+
+  // Per-student weak-spot tracking (Phase 4): only attach identity when the
+  // course has tracking enabled (default-on). The clustering action records
+  // the student's topic encounter and tags the message with its clusterId.
+  const trackProfiles = course?.settings?.trackStudentProfiles !== false;
+  client
+    .action(api.clustering.assignToCluster, {
+      queryEmbedding: usedEmbedding,
+      queryText: lastUserText,
+      courseId: courseId as Id<"courses">,
+      wasAnswered,
+      confidenceScore,
+      ...(trackProfiles
+        ? { conversationId: convId, assistantMessageId }
+        : {}),
+    })
+    .catch(() => {});
+
+  if (messages.length === 1) {
+    withModelFallback("utility", utilityModel, (modelId) =>
+      generateText({
+        model: anthropic(modelId),
+        prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
+        temperature: 0,
+        maxOutputTokens: 30,
+      })
+    )
+      .then(async (titleResult) => {
+        const title = titleResult.text
+          .trim()
+          .replace(/^#+\s*/, "")
+          .replace(/^["']|["']$/g, "")
+          .replace(/^#+\s*/, "")
+          .trim();
+        if (title) {
+          await client.mutation(api.conversations.updateTitle, {
+            id: convId,
+            title,
+          });
+        }
+      })
+      .catch(() => {});
+  }
+
+  // Enrich displayed sources with drive links for the side panel / drawer.
+  const uniqueDocIds = Array.from(
+    new Set(displaySources.map((s) => s.documentId as string))
+  ) as Id<"documents">[];
+  let docLinks: Record<
+    string,
+    {
+      driveWebViewLink?: string;
+      driveFileId?: string;
+      mimeType?: string;
+      storageUrl?: string;
+    }
+  > = {};
+  if (uniqueDocIds.length > 0) {
+    try {
+      docLinks = await client.query(api.documents.getDriveLinksPublic, {
+        documentIds: uniqueDocIds,
+      });
+    } catch {
+      // Non-fatal: drawer will still render without source links.
+    }
+  }
+
+  const followUps = parseFollowUpSuggestions(fullText);
+  const partId = "ans-0";
 
   const stream = createUIMessageStream({
     execute: async ({ writer }) => {
-      const result = streamText({
-        model: anthropic(answerModel),
-        system,
-        messages: modelMessages,
-        temperature: 0,
-        maxOutputTokens: 1000,
-        experimental_telemetry: {
-          isEnabled: true,
-          functionId: "rag-chat",
-          metadata: {
-            courseId,
-            sessionId,
-            conversationId,
-            chunksRetrieved: chunks.length,
-            confidenceLevel,
-            confidenceScore,
-          },
-        },
-        onFinish: async ({ text, usage }) => {
-          const latencyMs = Date.now() - startTime;
-          const cleanedText = stripFollowUpSuggestions(text);
-          const wasAnswered = !cleanedText.includes(FALLBACK_PHRASE);
+      writer.write({ type: "text-start", id: partId });
+      writer.write({ type: "text-delta", id: partId, delta: cleanedText });
+      writer.write({ type: "text-end", id: partId });
 
-          // Persist clean text — follow-ups live as a stream-only data part.
-          await client.mutation(api.messages.send, {
-            conversationId: convId,
-            role: "assistant",
-            content: cleanedText,
-            sources: sources.length > 0 ? sources : undefined,
-            metadata: {
-              model: answerModel,
-              promptVersion: PROMPT_VERSION,
-              inputTokens: usage.inputTokens ?? 0,
-              outputTokens: usage.outputTokens ?? 0,
-              latencyMs,
-              wasAnswered,
-              confidenceScore,
-            },
-          });
-
-          client
-            .mutation(api.cache.storeCache, {
-              courseId: courseId as Id<"courses">,
-              queryEmbedding: usedEmbedding,
-              queryText: lastUserText,
-              responseText: text,
-              sources: sources.map((s) => ({
-                documentTitle: s.documentTitle,
-                snippet: s.snippet,
-              })),
-            })
-            .catch(() => {});
-
-          client
-            .action(api.clustering.assignToCluster, {
-              queryEmbedding: usedEmbedding,
-              queryText: lastUserText,
-              courseId: courseId as Id<"courses">,
-              wasAnswered,
-              confidenceScore,
-            })
-            .catch(() => {});
-
-          if (messages.length === 1) {
-            withModelFallback("utility", utilityModel, (modelId) =>
-              generateText({
-                model: anthropic(modelId),
-                prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
-                temperature: 0,
-                maxOutputTokens: 30,
-              })
-            )
-              .then(async (titleResult) => {
-                const title = titleResult.text
-                  .trim()
-                  .replace(/^#+\s*/, "")
-                  .replace(/^["']|["']$/g, "")
-                  .replace(/^#+\s*/, "")
-                  .trim();
-                if (title) {
-                  await client.mutation(api.conversations.updateTitle, {
-                    id: convId,
-                    title,
-                  });
-                }
-              })
-              .catch(() => {});
-          }
-        },
-      });
-
-      // Forward text deltas. Suppress the auto-finish so we can emit our
-      // own data parts before closing the stream.
-      writer.merge(
-        result.toUIMessageStream({ sendStart: false, sendFinish: false })
-      );
-
-      // Wait for the model to finish before emitting structured parts.
-      const fullText = await result.text;
-      const cleanedText = stripFollowUpSuggestions(fullText);
-      // Strip any embedded follow-ups from the text-rendering perspective
-      // by emitting a correction part. Clients render text via `parts`, so
-      // the followups portion stays in `parts[0].text` until we explicitly
-      // overwrite — instead we emit follow-ups as their own data part and
-      // let the renderer hide the trailing FOLLOW_UP_SUGGESTIONS line.
-      void cleanedText;
-
-      // Dedupe sources by documentId — keep the first (highest-scoring) chunk
-      // per document so the response doesn't show one document N times.
-      const dedupedSources: typeof sources = [];
-      const seenDocIds = new Set<string>();
-      for (const s of sources) {
-        const key = s.documentId as string;
-        if (seenDocIds.has(key)) continue;
-        seenDocIds.add(key);
-        dedupedSources.push(s);
-      }
-
-      if (dedupedSources.length > 0) {
-        const uniqueDocIds = Array.from(seenDocIds) as Id<"documents">[];
-        let docLinks: Record<
-          string,
-          {
-            driveWebViewLink?: string;
-            driveFileId?: string;
-            mimeType?: string;
-            storageUrl?: string;
-          }
-        > = {};
-        try {
-          docLinks = await client.query(
-            api.documents.getDriveLinksPublic,
-            { documentIds: uniqueDocIds }
-          );
-        } catch {
-          // Non-fatal: drawer will still render without source links.
-        }
-
+      if (displaySources.length > 0) {
         writer.write({
           type: "data-sources",
           data: {
-            sources: dedupedSources.map((s) => ({
+            sources: displaySources.map((s) => ({
               documentId: s.documentId,
               documentTitle: s.documentTitle,
               page: s.pageNumber,
               snippet: s.snippet,
-              driveWebViewLink: docLinks[s.documentId]?.driveWebViewLink,
-              driveFileId: docLinks[s.documentId]?.driveFileId,
-              mimeType: docLinks[s.documentId]?.mimeType,
-              storageUrl: docLinks[s.documentId]?.storageUrl,
+              index: s.index,
+              verified: s.verified,
+              mediaType: s.mediaType,
+              driveWebViewLink:
+                docLinks[s.documentId as string]?.driveWebViewLink,
+              driveFileId: docLinks[s.documentId as string]?.driveFileId,
+              mimeType: docLinks[s.documentId as string]?.mimeType,
+              storageUrl: docLinks[s.documentId as string]?.storageUrl,
             })),
           },
         });
       }
 
-      const followUps = parseFollowUpSuggestions(fullText);
+      if (verifyEnabled) {
+        writer.write({
+          type: "data-verified",
+          data: { verified: citationVerified, unsupported: unsupportedCount },
+        });
+      }
+
       if (followUps.length > 0) {
         writer.write({
           type: "data-followups",

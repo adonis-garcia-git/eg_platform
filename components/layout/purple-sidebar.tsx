@@ -15,7 +15,10 @@ import {
   LogOut,
   Plus,
   Settings,
+  Sparkles,
   Star,
+  Target,
+  TrendingDown,
   User as UserIcon,
   Users as UsersIcon,
 } from "lucide-react";
@@ -23,18 +26,28 @@ import { formatDistanceToNow } from "date-fns";
 import { api } from "@/convex/_generated/api";
 import { useChatContext } from "@/components/chat/chat-provider";
 import { cn, sanitizeChatTitle } from "@/lib/utils";
+import { isDirectorEmail } from "@/lib/access";
 
 type SidebarMode = "student" | "admin";
 
-const ADMIN_NAV = [
+type AdminNavItem = {
+  href: string;
+  label: string;
+  icon: typeof BarChart3;
+  superadminOnly?: boolean;
+};
+
+const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin/dashboard", label: "Dashboard", icon: BarChart3 },
   { href: "/admin/documents", label: "Documents", icon: FileText },
   { href: "/admin/review", label: "Query Review", icon: Star },
   { href: "/admin/playground", label: "Playground", icon: FlaskConical },
+  { href: "/admin/eval", label: "Evaluation", icon: Target },
+  { href: "/admin/weak-spots", label: "Weak Spots", icon: TrendingDown },
   { href: "/admin/health", label: "System Health", icon: Activity },
   { href: "/admin/setup", label: "Setup", icon: CheckSquare },
   { href: "/admin/users", label: "Users", icon: UsersIcon },
-  { href: "/admin/settings", label: "Settings", icon: Settings },
+  { href: "/admin/settings", label: "Settings", icon: Settings, superadminOnly: true },
 ];
 
 const SIDEBAR_BG = "#57068C";
@@ -44,7 +57,12 @@ function RoleToggle({ mode }: { mode: SidebarMode }) {
   const router = useRouter();
   const { user } = useUser();
   const role = (user?.publicMetadata?.role as string | undefined) ?? "student";
-  const isAdmin = role === "admin";
+  const email =
+    user?.primaryEmailAddress?.emailAddress ??
+    user?.emailAddresses?.[0]?.emailAddress ??
+    null;
+  const isAdmin =
+    role === "admin" || role === "superadmin" || isDirectorEmail(email);
   const adminLocked = !isAdmin;
 
   return (
@@ -97,10 +115,20 @@ function RoleToggle({ mode }: { mode: SidebarMode }) {
 
 function AdminNav() {
   const pathname = usePathname();
+  const { user } = useUser();
+  const role = (user?.publicMetadata?.role as string | undefined) ?? "student";
+  const email =
+    user?.primaryEmailAddress?.emailAddress ??
+    user?.emailAddresses?.[0]?.emailAddress ??
+    null;
+  const isSuperadmin = role === "superadmin" || isDirectorEmail(email);
+  const visibleNav = ADMIN_NAV.filter(
+    (item) => !item.superadminOnly || isSuperadmin
+  );
 
   return (
     <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2">
-      {ADMIN_NAV.map((item) => {
+      {visibleNav.map((item) => {
         const active = pathname === item.href;
         const Icon = item.icon;
         return (
@@ -163,6 +191,20 @@ function StudentHistory() {
         <Plus className="h-3.5 w-3.5" />
         New Chat
       </button>
+
+      <Link
+        href="/me"
+        className={cn(
+          "mt-1.5 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
+          pathname === "/me"
+            ? "bg-white/15 font-semibold text-white"
+            : "hover:bg-white/[0.08]"
+        )}
+        style={{ color: pathname === "/me" ? "#FFFFFF" : MUTED }}
+      >
+        <Sparkles className="h-[17px] w-[17px] shrink-0" />
+        <span className="truncate">My progress</span>
+      </Link>
 
       <div
         className="mt-3 mb-1 px-2.5 text-[10px] font-bold tracking-widest uppercase"

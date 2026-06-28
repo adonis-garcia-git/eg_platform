@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText } from "lucide-react";
+import { AlertTriangle, Check, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface SourceBadgeData {
@@ -12,6 +12,12 @@ export interface SourceBadgeData {
   driveFileId?: string;
   mimeType?: string;
   storageUrl?: string;
+  // Citation verifier (Phase 2): 1-based number matching the inline [n]
+  // marker, and whether the citation's claim was supported by the source.
+  index?: number;
+  verified?: boolean;
+  // Multimodal ingestion (Phase 3): "diagram" for image-derived chunks.
+  mediaType?: string;
 }
 
 interface SourceBadgeProps extends SourceBadgeData {
@@ -22,6 +28,8 @@ interface SourceBadgeProps extends SourceBadgeData {
 export function SourceBadge({
   documentTitle,
   page,
+  index,
+  verified,
   active,
   onClick,
 }: SourceBadgeProps) {
@@ -43,10 +51,22 @@ export function SourceBadge({
           : "cursor-default"
       )}
     >
-      <FileText size={11} />
+      {index !== undefined ? (
+        <span className="font-semibold">[{index}]</span>
+      ) : (
+        <FileText size={11} />
+      )}
       <span className="max-w-[200px] truncate">{documentTitle}</span>
-      {page !== undefined && (
-        <span className="opacity-60">p.{page}</span>
+      {page !== undefined && <span className="opacity-60">p.{page}</span>}
+      {verified === true && (
+        <Check size={11} className="text-emerald-600" aria-label="verified" />
+      )}
+      {verified === false && (
+        <AlertTriangle
+          size={11}
+          className="text-amber-600"
+          aria-label="unverified"
+        />
       )}
     </button>
   );

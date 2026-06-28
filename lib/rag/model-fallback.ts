@@ -9,7 +9,6 @@ export const MODEL_FALLBACKS: Record<string, string[]> = {
   // answer model: Claude Sonnet line
   [MODELS.answer]: [
     MODELS.answer,
-    "claude-sonnet-4-5-20250414",
     "claude-3-5-sonnet-20241022",
     "claude-3-5-sonnet-latest",
   ],
@@ -29,13 +28,23 @@ export const MODEL_FALLBACKS: Record<string, string[]> = {
 };
 
 function isModelNotFound(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  const msg = error.message.toLowerCase();
+  if (typeof error !== "object" || error === null) return false;
+  // The AI SDK throws AI_APICallError whose `.message` is just
+  // "model: <id>" — the 404 lives on `.statusCode`, not the message. Check
+  // both the status code and the text so a bad model id always advances.
+  const e = error as {
+    statusCode?: number;
+    status?: number;
+    message?: string;
+    responseBody?: string;
+  };
+  if (e.statusCode === 404 || e.status === 404) return true;
+  const haystack = `${e.message ?? ""} ${e.responseBody ?? ""}`.toLowerCase();
   return (
-    msg.includes("model_not_found") ||
-    msg.includes("not_found_error") ||
-    msg.includes("not found") ||
-    msg.includes("404")
+    haystack.includes("model_not_found") ||
+    haystack.includes("not_found_error") ||
+    haystack.includes("not found") ||
+    haystack.includes("404")
   );
 }
 

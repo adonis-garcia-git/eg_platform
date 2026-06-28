@@ -33,6 +33,8 @@ interface Draft {
   mqExpansions: number;
   llmRerank: boolean;
   semanticCache: boolean;
+  verifyCitations: boolean;
+  trackStudentProfiles: boolean;
   answerModel: string;
   rerankModel: string;
   temperature: number;
@@ -55,6 +57,8 @@ const DEFAULT_DRAFT: Draft = {
   mqExpansions: 3,
   llmRerank: true,
   semanticCache: true,
+  verifyCitations: true,
+  trackStudentProfiles: true,
   answerModel: "",
   rerankModel: "",
   temperature: 0.2,
@@ -100,6 +104,8 @@ export default function SettingsPage() {
       mqExpansions: s.mqExpansions ?? 3,
       llmRerank: s.llmRerank ?? true,
       semanticCache: s.semanticCache ?? true,
+      verifyCitations: s.verifyCitations ?? true,
+      trackStudentProfiles: s.trackStudentProfiles ?? true,
       answerModel: s.answerModel ?? "",
       rerankModel: s.utilityModel ?? "",
       temperature: s.temperature ?? 0.2,
@@ -180,6 +186,8 @@ export default function SettingsPage() {
           mqExpansions: draft.mqExpansions,
           llmRerank: draft.llmRerank,
           semanticCache: draft.semanticCache,
+          verifyCitations: draft.verifyCitations,
+          trackStudentProfiles: draft.trackStudentProfiles,
           temperature: draft.temperature,
           maxOutputTokens: draft.maxOutputTokens,
           streaming: draft.streaming,
@@ -367,6 +375,18 @@ export default function SettingsPage() {
               description="Cache similar questions for 24h. Saves cost and latency."
               checked={draft.semanticCache}
               onChange={(v) => patch("semanticCache", v)}
+            />
+            <PillToggleRow
+              title="Verify citations"
+              description="Before showing an answer, check each [n] citation against its source and regenerate once if unsupported. Higher trust, adds latency."
+              checked={draft.verifyCitations}
+              onChange={(v) => patch("verifyCitations", v)}
+            />
+            <PillToggleRow
+              title="Track student weak spots"
+              description="Record which topics each student revisits, so they see their own review suggestions and staff see aggregate trends. Students only ever see their own data."
+              checked={draft.trackStudentProfiles}
+              onChange={(v) => patch("trackStudentProfiles", v)}
             />
           </div>
         </SettingsCard>

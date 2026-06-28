@@ -3,6 +3,7 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { AlertTriangle, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EggbertLogo } from "@/components/ui/eggbert-logo";
@@ -29,6 +30,11 @@ interface FollowupsPart {
   data: { suggestions: string[] };
 }
 
+interface VerifiedPart {
+  type: "data-verified";
+  data: { verified: boolean; unsupported: number };
+}
+
 function isSourcesPart(part: unknown): part is SourcesPart {
   return (
     typeof part === "object" &&
@@ -42,6 +48,40 @@ function isFollowupsPart(part: unknown): part is FollowupsPart {
     typeof part === "object" &&
     part !== null &&
     (part as { type?: string }).type === "data-followups"
+  );
+}
+
+function isVerifiedPart(part: unknown): part is VerifiedPart {
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    (part as { type?: string }).type === "data-verified"
+  );
+}
+
+/** Inline citation marker rendered in place of a [n] token in the answer. */
+function CitationMarker({
+  index,
+  verified,
+  onClick,
+}: {
+  index: number;
+  verified?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border px-1 align-super text-[10px] font-semibold transition-colors",
+        verified === false
+          ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100"
+          : "border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100"
+      )}
+    >
+      {index}
+    </button>
   );
 }
 
@@ -118,15 +158,54 @@ export function ChatMessage({
     );
   }
 
-  const seenSourceKeys = new Set<string>();
-  const sources: SourceBadgeData[] = message.parts
-    .flatMap((part) => (isSourcesPart(part) ? part.data.sources : []))
-    .filter((s) => {
+  const rawSources: SourceBadgeData[] = message.parts.flatMap((part) =>
+    isSourcesPart(part) ? part.data.sources : []
+  );
+  // Numbered (verified) sources keep their order and are not deduped; legacy
+  // unnumbered sources still dedupe by document.
+  const hasIndexed = rawSources.some((s) => s.index !== undefined);
+  let sources: SourceBadgeData[];
+  if (hasIndexed) {
+    sources = [...rawSources].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  } else {
+    const seen = new Set<string>();
+    sources = rawSources.filter((s) => {
       const key = s.documentId ?? s.documentTitle;
-      if (seenSourceKeys.has(key)) return false;
-      seenSourceKeys.add(key);
+      if (seen.has(key)) return false;
+      seen.add(key);
       return true;
     });
+  }
+  const sourceByIndex = new Map<number, SourceBadgeData>();
+  for (const s of sources) {
+    if (s.index !== undefined) sourceByIndex.set(s.index, s);
+  }
+
+  // Turn [n] markers into links the markdown renderer hands to CitationMarker.
+  // Only convert markers that have a matching source.
+  const renderedText = text.replace(/\[(\d+)\]/g, (m, n: string) =>
+    sourceByIndex.has(Number(n)) ? `[${n}](#cite-${n})` : m
+  );
+
+  // Verification summary: prefer the live stream part; fall back to persisted
+  // metadata when a saved message is reloaded.
+  const meta = (
+    message as {
+      metadata?: { citationVerified?: boolean; unsupportedCitations?: number };
+    }
+  ).metadata;
+  const verifiedPart = message.parts.find(isVerifiedPart) as
+    | VerifiedPart
+    | undefined;
+  const verification =
+    verifiedPart?.data ??
+    (meta?.citationVerified !== undefined
+      ? {
+          verified: meta.citationVerified,
+          unsupported: meta.unsupportedCitations ?? 0,
+        }
+      : null);
+
   const suggestions: string[] = message.parts.flatMap((part) =>
     isFollowupsPart(part) ? part.data.suggestions : []
   );
@@ -136,6 +215,22 @@ export function ChatMessage({
       <div className="flex items-start gap-2.5">
         <EggbertLogo size={28} />
         <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-white px-[18px] py-3.5 text-[15px] leading-relaxed">
+          {verification && (
+            <div className="mb-2">
+              {verification.verified ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                  <Check size={11} /> Citations verified
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                  <AlertTriangle size={11} /> {verification.unsupported} citation
+                  {verification.unsupported === 1 ? "" : "s"} couldn&apos;t be
+                  verified
+                </span>
+              )}
+            </div>
+          )}
+
           <div
             className={cn(
               "prose prose-sm max-w-none",
@@ -143,14 +238,43 @@ export function ChatMessage({
               "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs"
             )}
           >
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={{
+                a: ({ href, children }) => {
+                  if (typeof href === "string" && href.startsWith("#cite-")) {
+                    const idx = Number(href.slice(6));
+                    const src = sourceByIndex.get(idx);
+                    return (
+                      <CitationMarker
+                        index={idx}
+                        verified={src?.verified}
+                        onClick={() => src && setOpenSource(src)}
+                      />
+                    );
+                  }
+                  return (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary underline"
+                    >
+                      {children}
+                    </a>
+                  );
+                },
+              }}
+            >
+              {renderedText}
+            </ReactMarkdown>
           </div>
 
           {sources.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">
               {sources.map((s, i) => (
                 <SourceBadge
-                  key={`${s.documentId}-${s.page ?? i}`}
+                  key={`${s.documentId}-${s.index ?? s.page ?? i}`}
                   documentId={s.documentId}
                   documentTitle={s.documentTitle}
                   page={s.page}
@@ -158,6 +282,8 @@ export function ChatMessage({
                   driveWebViewLink={s.driveWebViewLink}
                   driveFileId={s.driveFileId}
                   mimeType={s.mimeType}
+                  index={s.index}
+                  verified={s.verified}
                   onClick={() => setOpenSource(s)}
                 />
               ))}

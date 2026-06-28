@@ -51,7 +51,10 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
     ? `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w1200`
     : null;
   const storageUrl = source?.storageUrl;
+  const isImageStorage =
+    !!storageUrl && (source?.mimeType?.startsWith("image/") ?? false);
   const isPdfStorage =
+    !isImageStorage &&
     !!storageUrl &&
     (source?.mimeType === "application/pdf" ||
       source?.mimeType === undefined);
@@ -102,6 +105,14 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
                 src={driveThumbnailUrl}
                 alt={source?.documentTitle ?? "Source preview"}
                 referrerPolicy="no-referrer"
+                onError={() => setImageFailed(true)}
+                className="max-h-[60vh] w-full object-contain"
+              />
+            ) : isImageStorage && storageUrl && !imageFailed ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={storageUrl}
+                alt={source?.documentTitle ?? "Source diagram"}
                 onError={() => setImageFailed(true)}
                 className="max-h-[60vh] w-full object-contain"
               />

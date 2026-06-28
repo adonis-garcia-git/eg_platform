@@ -120,6 +120,23 @@ export const getStorageUrl = query({
   },
 });
 
+// Phase 5: list ready documents in a category (e.g. "Rubrics") for the
+// student work-review rubric picker. Returns only id + title (no content).
+export const listByCategoryPublic = query({
+  args: { courseId: v.id("courses"), category: v.string() },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query("documents")
+      .withIndex("by_course_category", (q) =>
+        q.eq("courseId", args.courseId).eq("category", args.category)
+      )
+      .collect();
+    return docs
+      .filter((d) => d.status === "ready")
+      .map((d) => ({ _id: d._id, title: d.title }));
+  },
+});
+
 export const removeMany = mutation({
   args: {
     documentIds: v.array(v.id("documents")),

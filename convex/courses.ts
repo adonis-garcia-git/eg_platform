@@ -1,6 +1,6 @@
 import { query, mutation, internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
-import { requireAdmin } from "./authHelpers";
+import { requireAdmin, requireSuperadmin } from "./authHelpers";
 
 export const getById = query({
   args: { courseId: v.id("courses") },
@@ -29,6 +29,13 @@ export const getActiveCourses = internalQuery({
   },
 });
 
+export const getInternal = internalQuery({
+  args: { courseId: v.id("courses") },
+  handler: async (ctx, args) => {
+    return await ctx.db.get(args.courseId);
+  },
+});
+
 export const updateSettings = mutation({
   args: {
     courseId: v.id("courses"),
@@ -44,6 +51,9 @@ export const updateSettings = mutation({
       mqExpansions: v.optional(v.number()),
       llmRerank: v.optional(v.boolean()),
       semanticCache: v.optional(v.boolean()),
+      verifyCitations: v.optional(v.boolean()),
+      visionModel: v.optional(v.string()),
+      trackStudentProfiles: v.optional(v.boolean()),
       temperature: v.optional(v.number()),
       maxOutputTokens: v.optional(v.number()),
       streaming: v.optional(v.boolean()),
@@ -65,7 +75,7 @@ export const updateSettings = mutation({
     }),
   },
   handler: async (ctx, args) => {
-    const { clerkId } = await requireAdmin(ctx);
+    const { clerkId } = await requireSuperadmin(ctx);
     await ctx.db.patch(args.courseId, {
       settings: {
         ...args.settings,
@@ -83,7 +93,7 @@ export const updateSemester = mutation({
     semester: v.string(),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireSuperadmin(ctx);
     const trimmed = args.semester.trim();
     if (!trimmed) throw new Error("Semester cannot be empty");
     await ctx.db.patch(args.courseId, {
@@ -96,7 +106,7 @@ export const updateSemester = mutation({
 export const getStats = query({
   args: { courseId: v.id("courses") },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireSuperadmin(ctx);
 
     const allUsers = await ctx.db.query("users").collect();
     const activeStudents = allUsers.filter(

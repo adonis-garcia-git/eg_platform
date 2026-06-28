@@ -6,6 +6,7 @@ const THINKING_PHRASES = [
   "Thinking",
   "Searching course materials",
   "Reading the syllabus",
+  "Verifying citations",
   "Cracking this open",
 ];
 

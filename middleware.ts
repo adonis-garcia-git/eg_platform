@@ -3,6 +3,7 @@ import {
   clerkMiddleware,
   createRouteMatcher,
 } from "@clerk/nextjs/server";
+import { isDirectorEmail } from "@/lib/access";
 
 const ALLOWED_EMAIL_DOMAIN = "nyu.edu";
 
@@ -10,9 +11,14 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sso-callback(.*)",
   "/api/health",
+  // Eval harness endpoints self-protect: a shared EVAL_SECRET for the nightly
+  // cron, or a Clerk admin check inside the handler for manual runs. They must
+  // bypass the global auth gate so the headless cron can reach them.
+  "/api/eval(.*)",
 ]);
 
 const isAdminRoute = createRouteMatcher(["/admin(.*)"]);
+const isSuperadminRoute = createRouteMatcher(["/admin/settings(.*)"]);
 
 function emailDomainOk(email: string | null | undefined): boolean {
   if (!email) return false;
@@ -73,9 +79,20 @@ export default clerkMiddleware(async (auth, req) => {
     return Response.redirect(url);
   }
 
+  // Director emails are always treated as superadmin, regardless of whether
+  // Clerk publicMetadata has been set yet. Keeps the gate working before the
+  // Clerk → Convex webhook (or manual role assignment) has run.
+  const effectiveRole = isDirectorEmail(email) ? "superadmin" : role;
+
+  // Settings is superadmin-only.
+  if (isSuperadminRoute(req)) {
+    if (effectiveRole === "superadmin") return;
+    return Response.redirect(new URL("/admin/dashboard?unauthorized=true", req.url));
+  }
+
   // Admin role gate.
   if (isAdminRoute(req)) {
-    if (role === "admin" || role === "superadmin") return;
+    if (effectiveRole === "admin" || effectiveRole === "superadmin") return;
     return Response.redirect(new URL("/?unauthorized=true", req.url));
   }
 });

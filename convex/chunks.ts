@@ -15,6 +15,14 @@ export const storeChunks = internalMutation({
           pageNumber: v.optional(v.number()),
           sectionHeading: v.optional(v.string()),
           chunkIndex: v.number(),
+          mediaType: v.optional(
+            v.union(
+              v.literal("text"),
+              v.literal("diagram"),
+              v.literal("image")
+            )
+          ),
+          imageStorageId: v.optional(v.id("_storage")),
         }),
         embedding: v.array(v.float64()),
         embeddingModel: v.string(),

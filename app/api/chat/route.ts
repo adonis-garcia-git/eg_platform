@@ -1,15 +1,19 @@
 import {
   generateText,
+  streamText,
   convertToModelMessages,
   createUIMessageStream,
   createUIMessageStreamResponse,
   type UIMessage,
+  type UIMessageStreamWriter,
 } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { ConvexHttpClient } from "convex/browser";
+import { after } from "next/server";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { retrieveChunks } from "@/lib/rag/retriever";
+import { embedQueryHttp } from "@/lib/rag/embeddings";
 import {
   buildSystemPrompt,
   buildReviewPrompt,
@@ -19,18 +23,32 @@ import {
 import {
   extractCitations,
   verifyCitations,
+  verifyCitationsBatch,
   repairAnswer,
 } from "@/lib/rag/verifier";
 import {
+  buildIndexedSources,
+  selectDisplaySources,
+  type DisplaySource,
+} from "@/lib/rag/sources";
+import {
+  stripFollowUpSuggestions,
+  parseFollowUpSuggestions,
+  createFollowUpFilter,
+} from "@/lib/rag/followups";
+import {
   MODELS,
   FALLBACK_PHRASE,
-  DEFAULT_MAX_QUERIES_PER_DAY,
-  DEFAULT_MAX_QUERIES_PER_MINUTE,
+  DEFAULT_MAX_OUTPUT_TOKENS,
   DEFAULT_MONTHLY_BUDGET_USD,
 } from "@/lib/constants";
 import { looksProfane } from "@/lib/profanity";
 import { getServerEnv } from "@/lib/env";
-import { withModelFallback } from "@/lib/rag/model-fallback";
+import {
+  withModelFallback,
+  resolveFallbackChain,
+  isModelNotFound,
+} from "@/lib/rag/model-fallback";
 import type { Id } from "@/convex/_generated/dataModel";
 import * as Sentry from "@sentry/nextjs";
 
@@ -64,51 +82,11 @@ const requestSchema = z.object({
   messageId: z.string().optional(),
 });
 
-const FOLLOW_UP_REGEX = /\nFOLLOW_UP_SUGGESTIONS:\s*(.+)$/;
-
-function stripFollowUpSuggestions(text: string): string {
-  return text.replace(FOLLOW_UP_REGEX, "").trimEnd();
-}
-
-function parseFollowUpSuggestions(text: string): string[] {
-  const match = text.match(FOLLOW_UP_REGEX);
-  if (!match) return [];
-  return match[1]
-    .split("|")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
 function getTextFromUIMessage(message: z.infer<typeof uiMessageSchema>): string {
   for (const part of message.parts) {
     if (part.type === "text" && part.text) return part.text;
   }
   return "";
-}
-
-async function embedQueryEdge(query: string): Promise<number[]> {
-  const response = await fetch("https://openrouter.ai/api/v1/embeddings", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODELS.embedding,
-      input:
-        "Instruct: Given a student question about a university course, retrieve relevant passages\nQuery: " +
-        query,
-      dimensions: 1536,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Embedding API error (${response.status}): ${errorText}`);
-  }
-
-  const data = await response.json();
-  return data.data[0].embedding;
 }
 
 async function reformulateQuery(
@@ -140,6 +118,54 @@ async function reformulateQuery(
   } catch {
     return null;
   }
+}
+
+type DocLinks = Record<
+  string,
+  {
+    driveWebViewLink?: string;
+    driveFileId?: string;
+    mimeType?: string;
+    storageUrl?: string;
+  }
+>;
+
+function writeSourcesPart(
+  writer: UIMessageStreamWriter,
+  sources: DisplaySource[],
+  docLinks: DocLinks
+) {
+  writer.write({
+    type: "data-sources",
+    id: "sources",
+    data: {
+      sources: sources.map((s) => ({
+        documentId: s.documentId,
+        documentTitle: s.documentTitle,
+        page: s.pageNumber,
+        snippet: s.snippet,
+        index: s.index,
+        verified: s.verified,
+        mediaType: s.mediaType,
+        driveWebViewLink: docLinks[s.documentId as string]?.driveWebViewLink,
+        driveFileId: docLinks[s.documentId as string]?.driveFileId,
+        mimeType: docLinks[s.documentId as string]?.mimeType,
+        storageUrl: docLinks[s.documentId as string]?.storageUrl,
+      })),
+    },
+  });
+}
+
+function writeStatus(
+  writer: UIMessageStreamWriter,
+  stage: "searching" | "generating" | "verifying" | "done",
+  detail?: { passages: number; documents: number }
+) {
+  writer.write({
+    type: "data-status",
+    id: "status",
+    data: { stage, ...(detail ?? {}) },
+  });
 }
 
 export async function POST(req: Request) {
@@ -178,27 +204,55 @@ export async function POST(req: Request) {
   const convId = conversationId as Id<"conversations">;
   const reviewMode = !!(workId && rubricDocumentId && workType);
 
-  // ── Per-course rate limit (falls back to default) ──────────
-  const course = await client.query(api.courses.getById, {
+  const lastUserMessage = messages[messages.length - 1];
+  const lastUserText = getTextFromUIMessage(lastUserMessage);
+
+  // ── Pre-flight: settings + rate limit + user-message persist in ONE
+  // Convex round trip (was three sequential calls), with the query
+  // embedding running in parallel (independent inputs; wasted only when
+  // the rate limit rejects).
+  const prepPromise = client.mutation(api.chat.prepare, {
+    conversationId: convId,
     courseId: courseId as Id<"courses">,
+    sessionId,
+    content: lastUserText,
+    profane: looksProfane(lastUserText),
   });
-  const settings = course?.settings;
-  const maxPerDay = settings?.maxQueriesPerDay ?? DEFAULT_MAX_QUERIES_PER_DAY;
-  const maxPerMinute =
-    settings?.perStudentPerMinute ?? DEFAULT_MAX_QUERIES_PER_MINUTE;
-  const profanityFilter = settings?.profanityFilter ?? true;
-  const hardCourseCap = settings?.hardCourseCap ?? false;
+  const embedPromise = reviewMode
+    ? Promise.resolve({ embedding: null as number[] | null, error: null as unknown })
+    : embedQueryHttp(lastUserText).then(
+        (embedding) => ({ embedding: embedding as number[] | null, error: null as unknown }),
+        (error) => ({ embedding: null as number[] | null, error: error as unknown })
+      );
+
+  const prep = await prepPromise;
+  const settings = prep.settings;
+
   const monthlyBudgetUsd =
     settings?.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD;
   const fallbackBehavior = settings?.fallbackBehavior ?? "eggbert";
   const followUpEnabled = settings?.followUpEnabled ?? true;
+  const verifyEnabled = settings?.verifyCitations !== false;
+  const streamingEnabled = settings?.streaming !== false;
+  const maxOut = settings?.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
 
   // Course-configured model overrides (fall back to lib/constants defaults).
   const answerModel = settings?.answerModel ?? MODELS.answer;
   const utilityModel = settings?.utilityModel ?? MODELS.utility;
 
+  if (!prep.allowed) {
+    const message =
+      prep.reason === "burst"
+        ? `Slow down — you can ask up to ${prep.maxPerMinute} questions per minute.`
+        : `You've reached the daily question limit (${prep.maxPerDay} questions per day). Please try again tomorrow!`;
+    return new Response(JSON.stringify({ error: message }), {
+      status: 429,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   // Hard course-wide cap (monthly spend kill-switch).
-  if (hardCourseCap) {
+  if (settings?.hardCourseCap) {
     try {
       const spend = await client.query(api.analytics.getMonthlySpend, {
         courseId: courseId as Id<"courses">,
@@ -219,34 +273,6 @@ export async function POST(req: Request) {
       // If the spend query fails (e.g. transient), don't block students.
     }
   }
-
-  const rateLimit = await client.mutation(api.rateLimits.checkAndIncrement, {
-    sessionId,
-    maxPerDay,
-    maxPerMinute,
-  });
-
-  if (!rateLimit.allowed) {
-    const message =
-      rateLimit.reason === "burst"
-        ? `Slow down — you can ask up to ${maxPerMinute} questions per minute.`
-        : `You've reached the daily question limit (${maxPerDay} questions per day). Please try again tomorrow!`;
-    return new Response(JSON.stringify({ error: message }), {
-      status: 429,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-
-  // Save user message (flagged if profanity filter is on and text matches).
-  const lastUserMessage = messages[messages.length - 1];
-  const lastUserText = getTextFromUIMessage(lastUserMessage);
-  const flagged = profanityFilter && looksProfane(lastUserText);
-  await client.mutation(api.messages.send, {
-    conversationId: convId,
-    role: "user",
-    content: lastUserText,
-    flagged: flagged ? true : undefined,
-  });
 
   // ── Phase 5: work-review mode ──────────────────────────────
   // A submission is attached. Skip the semantic cache (never cache a
@@ -287,8 +313,8 @@ export async function POST(req: Request) {
         convexUrl,
         undefined,
         {
-          topK: course?.settings?.topK,
-          similarityThreshold: course?.settings?.similarityThreshold,
+          topK: settings?.topK,
+          similarityThreshold: settings?.similarityThreshold,
           utilityModel,
         }
       );
@@ -333,8 +359,7 @@ export async function POST(req: Request) {
         work.extractedText
       );
 
-      const maxOut = settings?.maxOutputTokens ?? 1500;
-      const verifyEnabled = settings?.verifyCitations !== false;
+      const reviewMaxOut = settings?.maxOutputTokens ?? 1500;
 
       const gen = await withModelFallback("answer", answerModel, (modelId) =>
         generateText({
@@ -344,7 +369,7 @@ export async function POST(req: Request) {
             lastUserText.trim() ||
             `Please review my ${workTypeLabel} against the rubric.`,
           temperature: 0,
-          maxOutputTokens: maxOut,
+          maxOutputTokens: reviewMaxOut,
           experimental_telemetry: {
             isEnabled: true,
             functionId: "rag-work-review",
@@ -376,7 +401,7 @@ export async function POST(req: Request) {
               cleanedText,
               verification.unsupportedClaims,
               answerModel,
-              maxOut
+              reviewMaxOut
             );
             fullText = repaired.text;
             inputTokens += repaired.inputTokens;
@@ -459,15 +484,7 @@ export async function POST(req: Request) {
       const uniqueDocIds = Array.from(
         new Set(displaySources.map((s) => s.documentId as string))
       ) as Id<"documents">[];
-      let docLinks: Record<
-        string,
-        {
-          driveWebViewLink?: string;
-          driveFileId?: string;
-          mimeType?: string;
-          storageUrl?: string;
-        }
-      > = {};
+      let docLinks: DocLinks = {};
       if (uniqueDocIds.length > 0) {
         try {
           docLinks = await client.query(api.documents.getDriveLinksPublic, {
@@ -549,80 +566,96 @@ export async function POST(req: Request) {
     }
   }
 
-  // ── Embed query (shared across cache check + retrieval) ────
-  const queryEmbedding = await embedQueryEdge(lastUserText);
+  // ── Main Q&A path: the stream opens NOW, before any retrieval work, so
+  // the client sees real stage status within milliseconds, sources as soon
+  // as retrieval lands (~2-3s), and tokens as the model generates them.
+  // Citation verification runs post-stream and resolves the banner
+  // asynchronously — streamed text is never rewritten.
+  const embedResult = await embedPromise;
+  if (embedResult.embedding === null) {
+    throw embedResult.error ?? new Error("Query embedding failed");
+  }
+  const queryEmbedding = embedResult.embedding;
 
-  // ── Semantic cache check ───────────────────────────────────
-  const cached = await client.action(api.cache.checkCache, {
-    queryEmbedding,
-    courseId: courseId as Id<"courses">,
-  });
+  const stream = createUIMessageStream({
+    onError: (error) => {
+      Sentry.captureException(error);
+      console.error("[/api/chat] stream error:", error);
+      return error instanceof Error
+        ? error.message
+        : "An unexpected error occurred";
+    },
+    execute: async ({ writer }) => {
+      writeStatus(writer, "searching");
+      const startTime = Date.now();
 
-  if (cached) {
-    const cachedClean = stripFollowUpSuggestions(cached.responseText);
-    const cachedFollowUps = parseFollowUpSuggestions(cached.responseText);
+      // Cache check and retrieval both need only the embedding — run them
+      // concurrently and discard the retrieval on the (cheap, rare) hit.
+      // Guarded so an early cache-hit return can never surface an unhandled
+      // retrieval rejection.
+      const cachePromise = client.action(api.cache.checkCache, {
+        queryEmbedding,
+        courseId: courseId as Id<"courses">,
+      });
+      const retrievalPromise = (async () => {
+        let searchQuery = lastUserText;
+        if (messages.length > 1) {
+          const standaloneQuestion = await reformulateQuery(
+            messages,
+            utilityModel
+          );
+          if (standaloneQuestion) searchQuery = standaloneQuestion;
+        }
+        const precomputed =
+          searchQuery === lastUserText ? queryEmbedding : undefined;
+        return retrieveChunks(
+          searchQuery,
+          courseId as Id<"courses">,
+          convexUrl,
+          precomputed,
+          {
+            topK: settings?.topK,
+            similarityThreshold: settings?.similarityThreshold,
+            utilityModel,
+          }
+        );
+      })().then(
+        (result) => ({ result, error: null as unknown }),
+        (error) => ({ result: null, error })
+      );
 
-    // Look up the cited documents by title so we can enrich the cached
-    // sources with documentId + storageUrl/drive links — needed for the
-    // side panel to render previews and for the persisted message to be
-    // navigable later.
-    let titleLookup: Record<
-      string,
-      {
-        documentId: string;
-        storageUrl?: string;
-        driveFileId?: string;
-        driveWebViewLink?: string;
-        mimeType?: string;
-      }
-    > = {};
-    if (cached.sources?.length) {
-      try {
-        titleLookup = await client.query(api.documents.findByTitles, {
-          courseId: courseId as Id<"courses">,
-          titles: cached.sources.map((s) => s.documentTitle),
-        });
-      } catch {
-        // Non-fatal: panel will still render with placeholders.
-      }
-    }
+      // ── Semantic cache hit: emit the stored verified answer (~1s) ──
+      const cached = await cachePromise;
+      if (cached) {
+        const cachedClean = stripFollowUpSuggestions(cached.responseText);
+        const cachedFollowUps = parseFollowUpSuggestions(cached.responseText);
 
-    // Save cached response as assistant message (clean text — follow-ups
-    // travel as a structured part on the stream, not embedded in content).
-    // Persist cached sources with documentId when known so reloads / panel
-    // navigation still resolve to the underlying file.
-    await client.mutation(api.messages.send, {
-      conversationId: convId,
-      role: "assistant",
-      content: cachedClean,
-      sources:
-        cached.sources && cached.sources.length > 0
-          ? cached.sources.map((s) => {
-              const links = titleLookup[s.documentTitle];
-              return {
-                documentTitle: s.documentTitle,
-                snippet: s.snippet,
-                ...(links?.documentId
-                  ? { documentId: links.documentId as Id<"documents"> }
-                  : {}),
-              };
-            })
-          : undefined,
-      metadata: {
-        model: answerModel,
-        promptVersion: PROMPT_VERSION,
-        inputTokens: 0,
-        outputTokens: 0,
-        latencyMs: 0,
-        wasAnswered: !cachedClean.includes(FALLBACK_PHRASE),
-        confidenceScore: 1,
-        cachedResponse: true,
-      },
-    });
+        // Look up the cited documents by title so we can enrich the cached
+        // sources with documentId + storageUrl/drive links — needed for the
+        // side panel to render previews and for the persisted message to be
+        // navigable later.
+        let titleLookup: Record<
+          string,
+          {
+            documentId: string;
+            storageUrl?: string;
+            driveFileId?: string;
+            driveWebViewLink?: string;
+            mimeType?: string;
+          }
+        > = {};
+        if (cached.sources?.length) {
+          try {
+            titleLookup = await client.query(api.documents.findByTitles, {
+              courseId: courseId as Id<"courses">,
+              titles: cached.sources.map((s) => s.documentTitle),
+            });
+          } catch {
+            // Non-fatal: panel will still render with placeholders.
+          }
+        }
 
-    const partId = "cached-0";
-    const stream = createUIMessageStream({
-      execute: async ({ writer }) => {
+        const partId = "cached-0";
         writer.write({ type: "text-start", id: partId });
         writer.write({ type: "text-delta", id: partId, delta: cachedClean });
         writer.write({ type: "text-end", id: partId });
@@ -636,6 +669,7 @@ export async function POST(req: Request) {
           });
           writer.write({
             type: "data-sources",
+            id: "sources",
             data: {
               sources: cachedDeduped.map((s) => {
                 const links = titleLookup[s.documentTitle];
@@ -659,74 +693,93 @@ export async function POST(req: Request) {
             data: { suggestions: cachedFollowUps },
           });
         }
+        writeStatus(writer, "done");
+
+        // Save cached response as assistant message (clean text — follow-ups
+        // travel as a structured part on the stream, not embedded in content).
+        // Persisted before `finish` so the client's post-stream resync finds it.
+        await client.mutation(api.messages.send, {
+          conversationId: convId,
+          role: "assistant",
+          content: cachedClean,
+          sources:
+            cached.sources && cached.sources.length > 0
+              ? cached.sources.map((s) => {
+                  const links = titleLookup[s.documentTitle];
+                  return {
+                    documentTitle: s.documentTitle,
+                    snippet: s.snippet,
+                    ...(links?.documentId
+                      ? { documentId: links.documentId as Id<"documents"> }
+                      : {}),
+                  };
+                })
+              : undefined,
+          metadata: {
+            model: answerModel,
+            promptVersion: PROMPT_VERSION,
+            inputTokens: 0,
+            outputTokens: 0,
+            latencyMs: 0,
+            wasAnswered: !cachedClean.includes(FALLBACK_PHRASE),
+            confidenceScore: 1,
+            cachedResponse: true,
+            followUps: cachedFollowUps.length ? cachedFollowUps : undefined,
+          },
+        });
 
         writer.write({ type: "finish", finishReason: "stop" });
-      },
-    });
-
-    return createUIMessageStreamResponse({
-      stream,
-      headers: {
-        "X-Conversation-Id": convId,
-      },
-    });
-  }
-
-  // ── History-aware retrieval ────────────────────────────────
-  const startTime = Date.now();
-  let searchQuery = lastUserText;
-
-  if (messages.length > 1) {
-    const standaloneQuestion = await reformulateQuery(messages, utilityModel);
-    if (standaloneQuestion) {
-      searchQuery = standaloneQuestion;
-    }
-  }
-
-  // Retrieve relevant chunks (use precomputed embedding if query unchanged)
-  const precomputed =
-    searchQuery === lastUserText ? queryEmbedding : undefined;
-  const { chunks, confidenceScore, confidenceLevel, queryEmbedding: usedEmbedding } =
-    await retrieveChunks(
-      searchQuery,
-      courseId as Id<"courses">,
-      convexUrl,
-      precomputed,
-      {
-        topK: course?.settings?.topK,
-        similarityThreshold: course?.settings?.similarityThreshold,
-        utilityModel,
+        return;
       }
-    );
 
-  // Build system prompt (course-staff instructions, if any, are prepended)
-  const system = buildSystemPrompt(
-    chunks,
-    confidenceLevel,
-    course?.settings?.systemPrompt,
-    { fallbackBehavior, followUpEnabled }
-  );
+      // ── Cache miss: retrieval → sources → generation → verification ──
+      const retrieval = await retrievalPromise;
+      if (retrieval.result === null) throw retrieval.error;
+      const {
+        chunks,
+        confidenceScore,
+        confidenceLevel,
+        queryEmbedding: usedEmbedding,
+      } = retrieval.result;
 
-  // Convert UIMessages to model messages for streamText
-  const modelMessages = await convertToModelMessages(
-    messages as unknown as UIMessage[]
-  );
+      // Drive links for everything retrieved — fetched once, reused for the
+      // final cited-only sources update (subset of the retrieved docs).
+      let docLinks: DocLinks = {};
+      const retrievedDocIds = Array.from(
+        new Set(chunks.map((c) => c.documentId as string))
+      ) as Id<"documents">[];
+      if (retrievedDocIds.length > 0) {
+        try {
+          docLinks = await client.query(api.documents.getDriveLinksPublic, {
+            documentIds: retrievedDocIds,
+          });
+        } catch {
+          // Non-fatal: drawer will still render without source links.
+        }
+      }
 
-  // ── Generate the full answer, verify citations, then emit ──
-  // We buffer the draft (like the semantic-cache path above) so the verifier
-  // can cross-check every [n] citation before the student sees any text. The
-  // ThinkingIndicator (driven by status === "submitted") covers the wait.
-  const verifyEnabled = settings?.verifyCitations !== false;
-  const maxOut = settings?.maxOutputTokens ?? 1000;
+      // Sources appear BEFORE the answer: every retrieved passage, numbered
+      // to match the [n] markers the model is about to cite. Replaced with
+      // the cited-only list (same part id) once the answer is done.
+      if (chunks.length > 0) {
+        writeSourcesPart(writer, buildIndexedSources(chunks), docLinks);
+      }
+      writeStatus(writer, "generating", {
+        passages: chunks.length,
+        documents: retrievedDocIds.length,
+      });
 
-  const gen = await withModelFallback("answer", answerModel, (modelId) =>
-    generateText({
-      model: anthropic(modelId),
-      system,
-      messages: modelMessages,
-      temperature: 0,
-      maxOutputTokens: maxOut,
-      experimental_telemetry: {
+      // Build system prompt (course-staff instructions, if any, are prepended)
+      const system = buildSystemPrompt(
+        chunks,
+        confidenceLevel,
+        settings?.systemPrompt,
+        { fallbackBehavior, followUpEnabled }
+      );
+      const modelMessages = await convertToModelMessages(
+        messages as unknown as UIMessage[]
+      );
+      const telemetry = {
         isEnabled: true,
         functionId: "rag-chat",
         metadata: {
@@ -737,258 +790,275 @@ export async function POST(req: Request) {
           confidenceLevel,
           confidenceScore,
         },
-      },
-    })
-  );
+      };
 
-  let fullText = gen.text;
-  let inputTokens = gen.usage.inputTokens ?? 0;
-  let outputTokens = gen.usage.outputTokens ?? 0;
-  let cleanedText = stripFollowUpSuggestions(fullText);
+      const partId = "ans-0";
+      let fullText = "";
+      let inputTokens = 0;
+      let outputTokens = 0;
+      let ttftMs: number | undefined;
 
-  // Verify every [n] against its chunk; on any unsupported citation,
-  // regenerate once with the offending claims, re-verify, then flag residual.
-  let citationVerified = true;
-  let unsupportedCount = 0;
-  let perChunkVerified: Record<number, boolean> = {};
-  if (verifyEnabled) {
-    const citations = extractCitations(cleanedText);
-    if (citations.length > 0) {
-      let verification = await verifyCitations(citations, chunks, utilityModel);
-      if (!verification.citationVerified) {
-        const repaired = await repairAnswer(
-          system,
-          lastUserText,
-          cleanedText,
-          verification.unsupportedClaims,
-          answerModel,
-          maxOut
-        );
-        fullText = repaired.text;
-        inputTokens += repaired.inputTokens;
-        outputTokens += repaired.outputTokens;
-        cleanedText = stripFollowUpSuggestions(fullText);
-        verification = await verifyCitations(
-          extractCitations(cleanedText),
-          chunks,
-          utilityModel
-        );
-      }
-      citationVerified = verification.citationVerified;
-      unsupportedCount = verification.unsupportedCount;
-      perChunkVerified = verification.perChunkVerified;
-    }
-  }
-
-  const wasAnswered = !cleanedText.includes(FALLBACK_PHRASE);
-  const latencyMs = Date.now() - startTime;
-
-  // Sources numbered to match inline [n] markers, carrying the verified flag.
-  // When the answer cited passages, show only the cited ones (numbered);
-  // otherwise fall back to deduped retrieved sources (legacy display).
-  type DisplaySource = {
-    chunkId: Id<"chunks">;
-    documentId: Id<"documents">;
-    documentTitle: string;
-    snippet: string;
-    pageNumber?: number;
-    score: number;
-    index?: number;
-    verified?: boolean;
-    mediaType?: string;
-  };
-  const indexedSources: DisplaySource[] = chunks.map((chunk, i) => ({
-    chunkId: chunk._id,
-    documentId: chunk.documentId,
-    documentTitle: chunk.documentTitle,
-    snippet: chunk.content.slice(0, 200),
-    pageNumber: chunk.metadata.pageNumber,
-    score: chunk._score,
-    index: i + 1,
-    verified: perChunkVerified[i + 1],
-    mediaType: chunk.metadata.mediaType,
-  }));
-
-  const citedIndexSet = new Set(
-    extractCitations(cleanedText)
-      .map((c) => c.chunkIndex)
-      .filter((n) => n >= 1 && n <= chunks.length)
-  );
-
-  let displaySources: DisplaySource[];
-  if (citedIndexSet.size > 0) {
-    displaySources = indexedSources.filter((s) => citedIndexSet.has(s.index!));
-  } else {
-    const seen = new Set<string>();
-    displaySources = indexedSources
-      .filter((s) => {
-        const key = s.documentId as string;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .map((s) => ({ ...s, index: undefined, verified: undefined }));
-  }
-
-  // ── Persist + side effects (cache only when grounded) ──────
-  const assistantMessageId = await client.mutation(api.messages.send, {
-    conversationId: convId,
-    role: "assistant",
-    content: cleanedText,
-    sources:
-      displaySources.length > 0
-        ? displaySources.map((s) => ({
-            chunkId: s.chunkId,
-            documentId: s.documentId,
-            documentTitle: s.documentTitle,
-            snippet: s.snippet,
-            pageNumber: s.pageNumber,
-            score: s.score,
-            index: s.index,
-            verified: s.verified,
-          }))
-        : undefined,
-    metadata: {
-      model: answerModel,
-      promptVersion: PROMPT_VERSION,
-      inputTokens,
-      outputTokens,
-      latencyMs,
-      wasAnswered,
-      confidenceScore,
-      citationVerified,
-      unsupportedCitations: unsupportedCount,
-    },
-  });
-
-  // Only cache grounded answers — never serve an unverified response later.
-  if (citationVerified) {
-    client
-      .mutation(api.cache.storeCache, {
-        courseId: courseId as Id<"courses">,
-        queryEmbedding: usedEmbedding,
-        queryText: lastUserText,
-        responseText: fullText,
-        sources: displaySources.map((s) => ({
-          documentTitle: s.documentTitle,
-          snippet: s.snippet,
-        })),
-      })
-      .catch(() => {});
-  }
-
-  // Per-student weak-spot tracking (Phase 4): only attach identity when the
-  // course has tracking enabled (default-on). The clustering action records
-  // the student's topic encounter and tags the message with its clusterId.
-  const trackProfiles = course?.settings?.trackStudentProfiles !== false;
-  client
-    .action(api.clustering.assignToCluster, {
-      queryEmbedding: usedEmbedding,
-      queryText: lastUserText,
-      courseId: courseId as Id<"courses">,
-      wasAnswered,
-      confidenceScore,
-      ...(trackProfiles
-        ? { conversationId: convId, assistantMessageId }
-        : {}),
-    })
-    .catch(() => {});
-
-  if (messages.length === 1) {
-    withModelFallback("utility", utilityModel, (modelId) =>
-      generateText({
-        model: anthropic(modelId),
-        prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
-        temperature: 0,
-        maxOutputTokens: 30,
-      })
-    )
-      .then(async (titleResult) => {
-        const title = titleResult.text
-          .trim()
-          .replace(/^#+\s*/, "")
-          .replace(/^["']|["']$/g, "")
-          .replace(/^#+\s*/, "")
-          .trim();
-        if (title) {
-          await client.mutation(api.conversations.updateTitle, {
-            id: convId,
-            title,
-          });
-        }
-      })
-      .catch(() => {});
-  }
-
-  // Enrich displayed sources with drive links for the side panel / drawer.
-  const uniqueDocIds = Array.from(
-    new Set(displaySources.map((s) => s.documentId as string))
-  ) as Id<"documents">[];
-  let docLinks: Record<
-    string,
-    {
-      driveWebViewLink?: string;
-      driveFileId?: string;
-      mimeType?: string;
-      storageUrl?: string;
-    }
-  > = {};
-  if (uniqueDocIds.length > 0) {
-    try {
-      docLinks = await client.query(api.documents.getDriveLinksPublic, {
-        documentIds: uniqueDocIds,
-      });
-    } catch {
-      // Non-fatal: drawer will still render without source links.
-    }
-  }
-
-  const followUps = parseFollowUpSuggestions(fullText);
-  const partId = "ans-0";
-
-  const stream = createUIMessageStream({
-    execute: async ({ writer }) => {
-      writer.write({ type: "text-start", id: partId });
-      writer.write({ type: "text-delta", id: partId, delta: cleanedText });
-      writer.write({ type: "text-end", id: partId });
-
-      if (displaySources.length > 0) {
-        writer.write({
-          type: "data-sources",
-          data: {
-            sources: displaySources.map((s) => ({
-              documentId: s.documentId,
-              documentTitle: s.documentTitle,
-              page: s.pageNumber,
-              snippet: s.snippet,
-              index: s.index,
-              verified: s.verified,
-              mediaType: s.mediaType,
-              driveWebViewLink:
-                docLinks[s.documentId as string]?.driveWebViewLink,
-              driveFileId: docLinks[s.documentId as string]?.driveFileId,
-              mimeType: docLinks[s.documentId as string]?.mimeType,
-              storageUrl: docLinks[s.documentId as string]?.storageUrl,
-            })),
-          },
+      if (streamingEnabled) {
+        // ── True token streaming with the model-fallback chain unrolled:
+        // a stale model id fails before any token arrives, so advancing to
+        // the next id is safe; once text has streamed, errors propagate.
+        writer.write({ type: "text-start", id: partId });
+        const filter = createFollowUpFilter((delta) => {
+          if (ttftMs === undefined) ttftMs = Date.now() - startTime;
+          writer.write({ type: "text-delta", id: partId, delta });
         });
+
+        const chain = resolveFallbackChain("answer", answerModel);
+        let lastError: unknown;
+        let streamed = false;
+        for (const modelId of chain) {
+          let emittedFromThisModel = false;
+          try {
+            const result = streamText({
+              model: anthropic(modelId),
+              system,
+              messages: modelMessages,
+              temperature: 0,
+              maxOutputTokens: maxOut,
+              experimental_telemetry: telemetry,
+            });
+            for await (const part of result.fullStream) {
+              if (part.type === "text-delta") {
+                emittedFromThisModel = true;
+                filter.push(part.text);
+              } else if (part.type === "finish") {
+                inputTokens = part.totalUsage.inputTokens ?? 0;
+                outputTokens = part.totalUsage.outputTokens ?? 0;
+              } else if (part.type === "error") {
+                throw part.error;
+              }
+            }
+            streamed = true;
+            break;
+          } catch (err) {
+            lastError = err;
+            if (emittedFromThisModel || !isModelNotFound(err)) throw err;
+            console.warn(
+              `[model-fallback] answer model "${modelId}" not found, trying next…`
+            );
+          }
+        }
+        if (!streamed) {
+          throw lastError ?? new Error("No working model in chain for role \"answer\"");
+        }
+
+        fullText = filter.finish();
+        writer.write({ type: "text-end", id: partId });
+      } else {
+        // ── Course opted out of streaming: preserve the buffered
+        // verify-before-show behavior (including the one-shot repair
+        // regeneration — nothing has been shown yet, so rewriting is safe).
+        const gen = await withModelFallback("answer", answerModel, (modelId) =>
+          generateText({
+            model: anthropic(modelId),
+            system,
+            messages: modelMessages,
+            temperature: 0,
+            maxOutputTokens: maxOut,
+            experimental_telemetry: telemetry,
+          })
+        );
+        fullText = gen.text;
+        inputTokens = gen.usage.inputTokens ?? 0;
+        outputTokens = gen.usage.outputTokens ?? 0;
+      }
+
+      let cleanedText = stripFollowUpSuggestions(fullText);
+
+      // ── Citation verification: one batched utility-model call (falls
+      // back internally to per-claim). Streaming path never rewrites what
+      // the student already saw — unsupported citations get amber-flagged
+      // and the answer simply isn't cached. The buffered path may still
+      // repair before showing anything.
+      let citationVerified = true;
+      let unsupportedCount = 0;
+      let perChunkVerified: Record<number, boolean> = {};
+      if (verifyEnabled) {
+        const citations = extractCitations(cleanedText);
+        if (citations.length > 0) {
+          writeStatus(writer, "verifying");
+          if (streamingEnabled) {
+            writer.write({
+              type: "data-verified",
+              id: "verified",
+              data: { pending: true },
+            });
+          }
+          let verification = await verifyCitationsBatch(
+            citations,
+            chunks,
+            utilityModel
+          );
+          if (!streamingEnabled && !verification.citationVerified) {
+            const repaired = await repairAnswer(
+              system,
+              lastUserText,
+              cleanedText,
+              verification.unsupportedClaims,
+              answerModel,
+              maxOut
+            );
+            fullText = repaired.text;
+            inputTokens += repaired.inputTokens;
+            outputTokens += repaired.outputTokens;
+            cleanedText = stripFollowUpSuggestions(fullText);
+            verification = await verifyCitationsBatch(
+              extractCitations(cleanedText),
+              chunks,
+              utilityModel
+            );
+          }
+          citationVerified = verification.citationVerified;
+          unsupportedCount = verification.unsupportedCount;
+          perChunkVerified = verification.perChunkVerified;
+        }
+      }
+
+      if (!streamingEnabled) {
+        writer.write({ type: "text-start", id: partId });
+        writer.write({ type: "text-delta", id: partId, delta: cleanedText });
+        writer.write({ type: "text-end", id: partId });
+      }
+
+      const wasAnswered = !cleanedText.includes(FALLBACK_PHRASE);
+      const latencyMs = Date.now() - startTime;
+
+      // Final sources: cited-only (or deduped fallback), carrying verified
+      // flags — replaces the retrieval-time part via the shared id.
+      const displaySources = selectDisplaySources(
+        chunks,
+        cleanedText,
+        perChunkVerified
+      );
+      if (displaySources.length > 0 || chunks.length > 0) {
+        writeSourcesPart(writer, displaySources, docLinks);
       }
 
       if (verifyEnabled) {
         writer.write({
           type: "data-verified",
+          id: "verified",
           data: { verified: citationVerified, unsupported: unsupportedCount },
         });
       }
 
+      const followUps = parseFollowUpSuggestions(fullText);
       if (followUps.length > 0) {
         writer.write({
           type: "data-followups",
           data: { suggestions: followUps },
         });
       }
+      writeStatus(writer, "done");
+
+      // ── Persist before `finish` so the client's post-stream resync can
+      // swap in the real Convex message id.
+      const assistantMessageId = await client.mutation(api.messages.send, {
+        conversationId: convId,
+        role: "assistant",
+        content: cleanedText,
+        sources:
+          displaySources.length > 0
+            ? displaySources.map((s) => ({
+                chunkId: s.chunkId,
+                documentId: s.documentId,
+                documentTitle: s.documentTitle,
+                snippet: s.snippet,
+                pageNumber: s.pageNumber,
+                score: s.score,
+                index: s.index,
+                verified: s.verified,
+              }))
+            : undefined,
+        metadata: {
+          model: answerModel,
+          promptVersion: PROMPT_VERSION,
+          inputTokens,
+          outputTokens,
+          latencyMs,
+          ttftMs,
+          wasAnswered,
+          confidenceScore,
+          followUps: followUps.length ? followUps : undefined,
+          citationVerified,
+          unsupportedCitations: unsupportedCount,
+        },
+      });
 
       writer.write({ type: "finish", finishReason: "stop" });
+
+      // ── Post-response side effects, registered with the runtime so they
+      // survive serverless response freeze (Vercel waitUntil semantics) —
+      // fire-and-forget promises died silently there, which is why the
+      // cache never filled in production.
+      const trackProfiles = settings?.trackStudentProfiles !== false;
+      after(async () => {
+        // Only cache grounded answers — never serve an unverified response
+        // later. (Repair regeneration is reserved for the cache-fill paths;
+        // a streamed-but-unverified answer just stays uncached.)
+        if (citationVerified) {
+          await client
+            .mutation(api.cache.storeCache, {
+              courseId: courseId as Id<"courses">,
+              queryEmbedding: usedEmbedding,
+              queryText: lastUserText,
+              responseText: fullText,
+              sources: displaySources.map((s) => ({
+                documentTitle: s.documentTitle,
+                snippet: s.snippet,
+              })),
+            })
+            .catch(() => {});
+        }
+
+        // Per-student weak-spot tracking (Phase 4): only attach identity
+        // when the course has tracking enabled (default-on). The clustering
+        // action records the student's topic encounter and tags the message
+        // with its clusterId.
+        await client
+          .action(api.clustering.assignToCluster, {
+            queryEmbedding: usedEmbedding,
+            queryText: lastUserText,
+            courseId: courseId as Id<"courses">,
+            wasAnswered,
+            confidenceScore,
+            ...(trackProfiles
+              ? { conversationId: convId, assistantMessageId }
+              : {}),
+          })
+          .catch(() => {});
+
+        if (messages.length === 1) {
+          await withModelFallback("utility", utilityModel, (modelId) =>
+            generateText({
+              model: anthropic(modelId),
+              prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
+              temperature: 0,
+              maxOutputTokens: 30,
+            })
+          )
+            .then(async (titleResult) => {
+              const title = titleResult.text
+                .trim()
+                .replace(/^#+\s*/, "")
+                .replace(/^["']|["']$/g, "")
+                .replace(/^#+\s*/, "")
+                .trim();
+              if (title) {
+                await client.mutation(api.conversations.updateTitle, {
+                  id: convId,
+                  title,
+                });
+              }
+            })
+            .catch(() => {});
+        }
+      });
     },
   });
 

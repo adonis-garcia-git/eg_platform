@@ -202,9 +202,17 @@ export default defineSchema({
         inputTokens: v.number(),
         outputTokens: v.number(),
         latencyMs: v.number(),
+        // Streaming answers: ms from retrieval-clock start to the first
+        // text token reaching the stream. latencyMs stays the total
+        // (retrieval → generation → verification), equivalent to the
+        // pre-streaming metric.
+        ttftMs: v.optional(v.number()),
         wasAnswered: v.boolean(),
         confidenceScore: v.number(),
         cachedResponse: v.optional(v.boolean()),
+        // Follow-up suggestions parsed from the answer, persisted so a
+        // reload (or the post-stream rebuild) can still show the chips.
+        followUps: v.optional(v.array(v.string())),
         // Citation verifier (Phase 2).
         citationVerified: v.optional(v.boolean()),
         unsupportedCitations: v.optional(v.number()),

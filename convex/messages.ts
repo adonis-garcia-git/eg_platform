@@ -48,9 +48,11 @@ export const send = mutation({
         inputTokens: v.number(),
         outputTokens: v.number(),
         latencyMs: v.number(),
+        ttftMs: v.optional(v.number()),
         wasAnswered: v.boolean(),
         confidenceScore: v.number(),
         cachedResponse: v.optional(v.boolean()),
+        followUps: v.optional(v.array(v.string())),
         citationVerified: v.optional(v.boolean()),
         unsupportedCitations: v.optional(v.number()),
         workReviewContext: v.optional(

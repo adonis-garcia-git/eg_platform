@@ -1,6 +1,6 @@
 export const SITE_NAME = "EG Course Q&A Platform";
 
-export const PROMPT_VERSION = "1.1.0";
+export const PROMPT_VERSION = "1.2.0";
 
 export const MODELS = {
   embedding: "qwen/qwen3-embedding-8b",
@@ -20,7 +20,10 @@ export const RAG_CONFIG = {
   // Qwen3-Embedding-8B (instruction-tuned, MRL@1536) produces cosine
   // similarities in the 0.3–0.65 range for relevant matches — much lower
   // than OpenAI text-embedding-3. Floors below are calibrated for Qwen3.
-  multiQueryThreshold: 0.55,
+  // multiQueryThreshold sits just above the similarity floor: expansion is
+  // the recall rescue for weak matches, not a default extra ~2-3s on
+  // ordinary questions (most relevant matches score 0.45+).
+  multiQueryThreshold: 0.45,
   similarityThreshold: 0.4,
   embeddingModel: MODELS.embedding,
   embeddingDimensions: 1536,
@@ -39,6 +42,27 @@ export const FALLBACK_PHRASE = "I couldn't find this in the course materials";
 export const DEFAULT_MAX_QUERIES_PER_DAY = 50;
 export const DEFAULT_MAX_QUERIES_PER_MINUTE = 5;
 export const DEFAULT_MONTHLY_BUDGET_USD = 50;
+
+// Backstop for answer length when the course sets no override. The brevity
+// rule in the system prompt does the real work; this cap only prevents the
+// multi-section-essay pathology (~600 tokens ≈ 450 words ≈ 8-9s generation).
+export const DEFAULT_MAX_OUTPUT_TOKENS = 600;
+
+// Pre-warm treats cache entries expiring within this window as misses, so
+// common questions are re-generated before they expire rather than after
+// (refresh-on-expiry).
+export const CACHE_REFRESH_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+// Empty-state suggestion cards. Shared with the semantic-cache pre-warm so
+// the exact questions students click are always warm (~1s instead of 8-30s).
+export const SUGGESTED_QUESTIONS = [
+  "When is the midterm exam?",
+  "How are labs graded?",
+  "When are assignments due?",
+  "What tools do we use in lab?",
+  "How do I submit on Brightspace?",
+  "What's the attendance policy?",
+] as const;
 
 // Rough Anthropic API pricing (USD per 1M tokens). Used for the
 // hard-course-cap spend estimator. Update when Anthropic changes pricing.

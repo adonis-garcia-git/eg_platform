@@ -27,7 +27,7 @@ export const MODEL_FALLBACKS: Record<string, string[]> = {
   ],
 };
 
-function isModelNotFound(error: unknown): boolean {
+export function isModelNotFound(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   // The AI SDK throws AI_APICallError whose `.message` is just
   // "model: <id>" — the 404 lives on `.statusCode`, not the message. Check

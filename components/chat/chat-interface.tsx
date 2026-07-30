@@ -27,6 +27,19 @@ export function ChatInterface() {
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  // First message of a new conversation: the freshly created conversation id
+  // is committed to state only after the stream settles. Setting it earlier
+  // changes useChat's `id` mid-stream, which remounts onto a new chat
+  // instance and leaves the live stream rendering into a detached one (the
+  // answer would only appear after the Convex resync).
+  const [pendingConvId, setPendingConvId] = useState<Id<"conversations"> | null>(
+    null
+  );
+  // Stable chat id for a not-yet-committed conversation. Passing
+  // `id: undefined` to useChat makes it recreate its Chat instance on every
+  // render (`"id" in options && chatRef.current.id !== options.id` is always
+  // true against the generated id), which detaches any in-flight stream.
+  const [draftChatId, setDraftChatId] = useState(() => crypto.randomUUID());
 
   // Phase 5: work-review attachment state.
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
@@ -56,8 +69,18 @@ export function ChatInterface() {
     conversationId ? { conversationId } : "skip"
   );
 
+  // Warm the Convex query cache for a not-yet-committed conversation while
+  // its first answer streams, so the post-stream remount rebuilds instantly
+  // instead of flashing the loading skeleton.
+  useQuery(
+    api.messages.list,
+    pendingConvId && !conversationId
+      ? { conversationId: pendingConvId }
+      : "skip"
+  );
+
   const { messages, setMessages, sendMessage, status } = useChat({
-    id: conversationId ?? undefined,
+    id: conversationId ?? draftChatId,
     onError: (error) => {
       // Handle rate limit errors
       if (error.message?.includes("429") || error.message?.includes("daily question limit")) {
@@ -99,13 +122,25 @@ export function ChatInterface() {
       metadata?: {
         citationVerified?: boolean;
         unsupportedCitations?: number;
+        followUps?: string[];
       };
     };
     const convex = existingMessages as ConvexMessage[];
 
-    if (messages.length === 0) {
+    // Full rebuild when useChat is empty (fresh mount / post-commit remount)
+    // — and also when Convex has MORE rows than useChat while idle: the
+    // patch path below can only swap ids in place, never append, so a
+    // rebuild that raced ahead of the assistant row would otherwise never
+    // show it.
+    const behindConvex =
+      convex.length > messages.length &&
+      status !== "submitted" &&
+      status !== "streaming";
+
+    if (messages.length === 0 || behindConvex) {
       // Full rebuild
-      const uiMessages: UIMessage[] = convex.map((msg) => {
+      const lastIdx = convex.length - 1;
+      const uiMessages: UIMessage[] = convex.map((msg, idx) => {
         const parts: UIMessage["parts"] = [
           { type: "text" as const, text: msg.content },
         ];
@@ -149,6 +184,17 @@ export function ChatInterface() {
             } as UIMessage["parts"][number]);
           }
         }
+        // Follow-up chips only make sense on the latest answer.
+        if (
+          msg.role === "assistant" &&
+          idx === lastIdx &&
+          msg.metadata?.followUps?.length
+        ) {
+          parts.push({
+            type: "data-followups",
+            data: { suggestions: msg.metadata.followUps },
+          } as UIMessage["parts"][number]);
+        }
         return {
           id: msg._id,
           role: msg.role,
@@ -178,14 +224,18 @@ export function ChatInterface() {
       setMessages(patched);
     }
     if (!historyLoaded) setHistoryLoaded(true);
-  }, [existingMessages, historyLoaded, messages, setMessages]);
+  }, [existingMessages, historyLoaded, messages, setMessages, status]);
 
   // Reset historyLoaded + panel state when conversation changes so the
   // sources panel can re-open cleanly for the new conversation's first
-  // answer with sources.
+  // answer with sources. Leaving a conversation (New Chat) also needs a
+  // fresh draft chat id so the empty state starts on a clean Chat instance.
   useEffect(() => {
     setHistoryLoaded(false);
     setPanelOpen(false);
+    if (!conversationId) {
+      setDraftChatId(crypto.randomUUID());
+    }
   }, [conversationId]);
 
   // After a stream finishes, force a re-sync from Convex so AI SDK's
@@ -196,6 +246,24 @@ export function ChatInterface() {
       setHistoryLoaded(false);
     }
   }, [status, conversationId]);
+
+  // Commit the deferred conversation id once the first exchange SETTLES —
+  // i.e. on the streaming→ready/error transition, never before the stream
+  // has started (at send time the status is still "ready", and committing
+  // then would remount useChat mid-send). The remount this triggers
+  // rebuilds the finished messages from Convex seamlessly.
+  const prevStatusRef = useRef(status);
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = status;
+    if (!pendingConvId) return;
+    const settled = status === "ready" || status === "error";
+    const wasActive = prev === "submitted" || prev === "streaming";
+    if (settled && wasActive) {
+      setPendingConvId(null);
+      setConversationId(pendingConvId);
+    }
+  }, [status, pendingConvId, setConversationId]);
 
   // Once the user message has been picked up by useChat (it appears in the
   // messages array OR the status flips to a non-ready state), drop the local
@@ -371,15 +439,14 @@ export function ChatInterface() {
           window.history.pushState(null, "", `/chat/${convId}`);
         }
 
+        if (!conversationId) {
+          setPendingConvId(convId);
+        }
+
         await sendMessage(
           { text: trimmed },
           { body: { courseId, conversationId: convId, sessionId } }
         );
-
-        // Set conversationId AFTER sendMessage to avoid remount race.
-        if (!conversationId) {
-          setConversationId(convId);
-        }
       } catch (err) {
         console.error("[chat] send failed:", err);
         setPendingUserText(null);
@@ -390,7 +457,6 @@ export function ChatInterface() {
       conversationId,
       sessionId,
       createConversation,
-      setConversationId,
       sendMessage,
     ]
   );

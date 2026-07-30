@@ -8,7 +8,12 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { retrieveChunks } from "@/lib/rag/retriever";
 import { buildSystemPrompt } from "@/lib/rag/prompt";
 import { withModelFallback } from "@/lib/rag/model-fallback";
-import { MODELS, FALLBACK_PHRASE, PROMPT_VERSION } from "@/lib/constants";
+import {
+  MODELS,
+  FALLBACK_PHRASE,
+  PROMPT_VERSION,
+  DEFAULT_MAX_OUTPUT_TOKENS,
+} from "@/lib/constants";
 import { getServerEnv } from "@/lib/env";
 import {
   computeRetrievalMetrics,
@@ -134,7 +139,7 @@ export async function POST(req: Request) {
             system,
             messages: [{ role: "user", content: golden.question }],
             temperature: 0,
-            maxOutputTokens: settings.maxOutputTokens ?? 1000,
+            maxOutputTokens: settings.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
           })
         );
         const answer = gen.text.trim();

@@ -2,12 +2,8 @@ import { generateText } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
-import {
-  RAG_CONFIG,
-  CONFIDENCE_THRESHOLDS,
-  MODELS,
-} from "@/lib/constants";
-import { QUERY_INSTRUCTION_PREFIX } from "@/lib/rag/embeddings";
+import { RAG_CONFIG, CONFIDENCE_THRESHOLDS } from "@/lib/constants";
+import { embedQueryHttp } from "@/lib/rag/embeddings";
 import { MULTI_QUERY_PROMPT, RERANK_PROMPT } from "@/lib/rag/prompt";
 import type { ConfidenceLevel } from "@/lib/rag/prompt";
 import { withModelFallback } from "@/lib/rag/model-fallback";
@@ -35,29 +31,6 @@ export interface RetrievalResult {
   confidenceScore: number;
   confidenceLevel: ConfidenceLevel;
   queryEmbedding: number[];
-}
-
-async function embedQueryEdge(query: string): Promise<number[]> {
-  const response = await fetch("https://openrouter.ai/api/v1/embeddings", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODELS.embedding,
-      input: QUERY_INSTRUCTION_PREFIX + query,
-      dimensions: RAG_CONFIG.embeddingDimensions,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Embedding API error (${response.status}): ${errorText}`);
-  }
-
-  const data = await response.json();
-  return data.data[0].embedding;
 }
 
 function computeConfidenceLevel(score: number): ConfidenceLevel {
@@ -229,7 +202,7 @@ export async function retrieveChunks(
   const utilityModel = options.utilityModel;
 
   // Embed the query (or use precomputed)
-  const queryEmbedding = precomputedEmbedding ?? (await embedQueryEdge(query));
+  const queryEmbedding = precomputedEmbedding ?? (await embedQueryHttp(query));
 
   // Run initial vector search
   let chunks = await vectorSearch(
@@ -250,7 +223,7 @@ export async function retrieveChunks(
     if (alternativeQueries.length > 0) {
       // Embed all variations in parallel
       const altEmbeddings = await Promise.all(
-        alternativeQueries.map((q) => embedQueryEdge(q))
+        alternativeQueries.map((q) => embedQueryHttp(q))
       );
 
       // Search all variations in parallel
@@ -265,9 +238,15 @@ export async function retrieveChunks(
     }
   }
 
-  // Re-rank top chunks
-  if (chunks.length > 1) {
+  // Re-rank top chunks — but only when the LLM call can actually earn its
+  // ~1s: with `retrieved <= topK + 2` it can exclude at most 2 chunks and
+  // otherwise just reorders, so vector order is kept instead. (At the
+  // default constants retrievalLimit=10 / topK=8 this skips every time;
+  // raise retrievalLimit if reranking should re-engage.)
+  if (chunks.length > topK + 2) {
     chunks = await rerankChunks(query, chunks, topK, utilityModel);
+  } else if (chunks.length > topK) {
+    chunks = chunks.slice(0, topK);
   }
 
   // Compute confidence

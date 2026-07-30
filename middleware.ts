@@ -15,6 +15,9 @@ const isPublicRoute = createRouteMatcher([
   // cron, or a Clerk admin check inside the handler for manual runs. They must
   // bypass the global auth gate so the headless cron can reach them.
   "/api/eval(.*)",
+  // Cache pre-warm is called headlessly by the Convex cron with the same
+  // shared secret (see app/api/prewarm/route.ts).
+  "/api/prewarm(.*)",
 ]);
 
 const isAdminRoute = createRouteMatcher(["/admin(.*)"]);

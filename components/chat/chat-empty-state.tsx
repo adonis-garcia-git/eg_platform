@@ -1,15 +1,9 @@
 "use client";
 
 import { EggbertLogo } from "@/components/ui/eggbert-logo";
-
-const SUGGESTIONS = [
-  "When is the midterm exam?",
-  "How are labs graded?",
-  "When are assignments due?",
-  "What tools do we use in lab?",
-  "How do I submit on Brightspace?",
-  "What's the attendance policy?",
-];
+// Shared with the semantic-cache pre-warm (app/api/prewarm) so these exact
+// questions are always answered from cache.
+import { SUGGESTED_QUESTIONS as SUGGESTIONS } from "@/lib/constants";
 
 interface ChatEmptyStateProps {
   onSuggestionClick: (suggestion: string) => void;

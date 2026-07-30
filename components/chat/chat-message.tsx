@@ -32,7 +32,18 @@ interface FollowupsPart {
 
 interface VerifiedPart {
   type: "data-verified";
-  data: { verified: boolean; unsupported: number };
+  // `pending: true` streams while the post-answer verification runs; the
+  // same part is then updated in place with the final verdict.
+  data: { pending?: boolean; verified?: boolean; unsupported?: number };
+}
+
+interface StatusPart {
+  type: "data-status";
+  data: {
+    stage: "searching" | "generating" | "verifying" | "done";
+    passages?: number;
+    documents?: number;
+  };
 }
 
 function isSourcesPart(part: unknown): part is SourcesPart {
@@ -56,6 +67,38 @@ function isVerifiedPart(part: unknown): part is VerifiedPart {
     typeof part === "object" &&
     part !== null &&
     (part as { type?: string }).type === "data-verified"
+  );
+}
+
+function isStatusPart(part: unknown): part is StatusPart {
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    (part as { type?: string }).type === "data-status"
+  );
+}
+
+/** Real pipeline stage shown inside the bubble until the first token lands. */
+function StageIndicator({ status }: { status: StatusPart["data"] }) {
+  const label =
+    status.stage === "generating"
+      ? status.passages
+        ? `Read ${status.passages} passage${status.passages === 1 ? "" : "s"} from ${status.documents} document${status.documents === 1 ? "" : "s"} — writing your answer`
+        : "Writing your answer"
+      : "Searching course materials";
+  return (
+    <span className="inline-flex items-center gap-2 text-[13px] font-medium text-violet-700">
+      {label}
+      <span className="flex items-center gap-1">
+        {[0, 150, 300].map((delay) => (
+          <span
+            key={delay}
+            className="h-1.5 w-1.5 animate-bounce-dot rounded-full bg-primary"
+            style={{ animationDelay: `${delay}ms` }}
+          />
+        ))}
+      </span>
+    </span>
   );
 }
 
@@ -206,6 +249,16 @@ export function ChatMessage({
         }
       : null);
 
+  // Live pipeline stage — drives the in-bubble indicator before the first
+  // token arrives (replaces the fake rotating thinking phrases).
+  const statusPart = message.parts.find(isStatusPart) as
+    | StatusPart
+    | undefined;
+  const liveStage =
+    statusPart && statusPart.data.stage !== "done"
+      ? statusPart.data
+      : undefined;
+
   const suggestions: string[] = message.parts.flatMap((part) =>
     isFollowupsPart(part) ? part.data.suggestions : []
   );
@@ -217,19 +270,25 @@ export function ChatMessage({
         <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-white px-[18px] py-3.5 text-[15px] leading-relaxed">
           {verification && (
             <div className="mb-2">
-              {verification.verified ? (
+              {verification.pending ? (
+                <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
+                  <Check size={11} /> Verifying citations…
+                </span>
+              ) : verification.verified ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
                   <Check size={11} /> Citations verified
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
                   <AlertTriangle size={11} /> {verification.unsupported} citation
-                  {verification.unsupported === 1 ? "" : "s"} couldn&apos;t be
-                  verified
+                  {(verification.unsupported ?? 0) === 1 ? "" : "s"} couldn&apos;t
+                  be verified
                 </span>
               )}
             </div>
           )}
+
+          {!text && liveStage && <StageIndicator status={liveStage} />}
 
           <div
             className={cn(

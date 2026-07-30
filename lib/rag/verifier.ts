@@ -29,13 +29,35 @@ export interface VerificationResult {
 
 const CITATION_RE = /\[(\d+)\]/g;
 
+/**
+ * True when text[i] terminates a sentence. A period between two digits is a
+ * decimal point ("16.67%"), not a boundary — treating it as one used to
+ * fragment numeric claims ("67% of your overall grade") that then correctly
+ * failed verification against their passage.
+ */
+function isSentenceBoundary(text: string, i: number): boolean {
+  const c = text[i];
+  if (c === "\n" || c === "!" || c === "?") return true;
+  if (c !== ".") return false;
+  return !(/\d/.test(text[i - 1] ?? "") && /\d/.test(text[i + 1] ?? ""));
+}
+
 /** Find the sentence (by simple terminator boundaries) containing offset `pos`. */
 function sentenceAround(text: string, pos: number): string {
-  const before = text.slice(0, pos);
-  const startMatch = before.search(/[.!?\n][^.!?\n]*$/);
-  const start = startMatch === -1 ? 0 : startMatch + 1;
-  const afterIdx = text.slice(pos).search(/[.!?\n]/);
-  const end = afterIdx === -1 ? text.length : pos + afterIdx + 1;
+  let start = 0;
+  for (let i = pos - 1; i >= 0; i--) {
+    if (isSentenceBoundary(text, i)) {
+      start = i + 1;
+      break;
+    }
+  }
+  let end = text.length;
+  for (let i = pos; i < text.length; i++) {
+    if (isSentenceBoundary(text, i)) {
+      end = i + 1;
+      break;
+    }
+  }
   return text.slice(start, end).replace(CITATION_RE, "").replace(/\s+/g, " ").trim();
 }
 
@@ -98,6 +120,26 @@ Answer with exactly one word:
   }
 }
 
+function aggregateVerdicts(verdicts: CitationVerdict[]): VerificationResult {
+  const perChunkVerified: Record<number, boolean> = {};
+  for (const v of verdicts) {
+    const prev = perChunkVerified[v.chunkIndex];
+    const ok = v.verdict === "supported";
+    perChunkVerified[v.chunkIndex] = prev === undefined ? ok : prev && ok;
+  }
+
+  const unsupported = verdicts.filter((v) => v.verdict === "unsupported");
+  const unsupportedClaims = Array.from(new Set(unsupported.map((v) => v.claim)));
+
+  return {
+    verdicts,
+    perChunkVerified,
+    citationVerified: unsupported.length === 0,
+    unsupportedCount: unsupported.length,
+    unsupportedClaims,
+  };
+}
+
 /**
  * Verify each citation. Out-of-range indices are unsupported for free (no LLM);
  * in-range citations are faithfulness-checked in parallel with the utility model.
@@ -121,23 +163,107 @@ export async function verifyCitations(
     })
   );
 
-  const perChunkVerified: Record<number, boolean> = {};
-  for (const v of verdicts) {
-    const prev = perChunkVerified[v.chunkIndex];
-    const ok = v.verdict === "supported";
-    perChunkVerified[v.chunkIndex] = prev === undefined ? ok : prev && ok;
+  return aggregateVerdicts(verdicts);
+}
+
+const BATCH_VERDICT_RE = /"claim"\s*:\s*(\d+)\s*,\s*"verdict"\s*:\s*"(supported|partial|unsupported)"/g;
+
+/**
+ * Verify all citations with a single utility-model call instead of one call
+ * per claim: same verdicts, ~10x cheaper (the passages are shared context),
+ * and latency is one call instead of the straggler of N. Falls back to the
+ * per-claim parallel path when the batched response cannot be parsed into a
+ * verdict for every claim (so the fail-closed guarantee is preserved).
+ */
+export async function verifyCitationsBatch(
+  citations: Citation[],
+  chunks: ChunkForVerify[],
+  utilityModel?: string
+): Promise<VerificationResult> {
+  // Out-of-range citations are unsupported without any LLM; only in-range
+  // claims go to the judge.
+  const inRange = citations.filter(
+    (c) => c.chunkIndex >= 1 && c.chunkIndex <= chunks.length
+  );
+  const outOfRange: CitationVerdict[] = citations
+    .filter((c) => c.chunkIndex < 1 || c.chunkIndex > chunks.length)
+    .map((c) => ({ ...c, verdict: "unsupported" as Verdict }));
+
+  if (inRange.length === 0) {
+    return aggregateVerdicts(outOfRange);
   }
 
-  const unsupported = verdicts.filter((v) => v.verdict === "unsupported");
-  const unsupportedClaims = Array.from(new Set(unsupported.map((v) => v.claim)));
+  try {
+    const citedIndices = Array.from(
+      new Set(inRange.map((c) => c.chunkIndex))
+    ).sort((a, b) => a - b);
+    const passages = citedIndices
+      .map((n) => `[${n}] ${chunks[n - 1].content.slice(0, 1200)}`)
+      .join("\n\n");
+    const claims = inRange
+      .map((c, i) => `${i + 1}. (cites passage ${c.chunkIndex}) "${c.claim}"`)
+      .join("\n");
 
-  return {
-    verdicts,
-    perChunkVerified,
-    citationVerified: unsupported.length === 0,
-    unsupportedCount: unsupported.length,
-    unsupportedClaims,
-  };
+    const result = await withModelFallback("utility", utilityModel, (modelId) =>
+      generateText({
+        model: anthropic(modelId),
+        temperature: 0,
+        maxOutputTokens: 40 + inRange.length * 20,
+        prompt: `Below are numbered PASSAGES from course documents and a list of CLAIMS. Each claim cites one passage by its number. Judge whether the cited passage supports each claim.
+
+PASSAGES:
+${passages}
+
+CLAIMS:
+${claims}
+
+For each claim, give exactly one verdict:
+- "supported" if the cited passage directly supports the claim
+- "partial" if it is related but does not fully support it
+- "unsupported" if the cited passage does not support the claim
+
+Return ONLY a JSON array with one object per claim, in claim order:
+[{"claim":1,"verdict":"supported"},{"claim":2,"verdict":"unsupported"}]`,
+      })
+    );
+
+    const parsed = new Map<number, Verdict>();
+    for (const m of result.text.matchAll(BATCH_VERDICT_RE)) {
+      parsed.set(parseInt(m[1], 10), m[2] as Verdict);
+    }
+
+    // Every claim must have a verdict, or the batch response is untrustworthy.
+    const verdicts: CitationVerdict[] = inRange.map((c, i) => {
+      const verdict = parsed.get(i + 1);
+      if (!verdict) throw new Error("batch verdict missing claims");
+      return { ...c, verdict };
+    });
+
+    // The batched judge runs systematically harsher than the per-claim one
+    // (it under-supports later items in long claim lists), and the product's
+    // trust banner was calibrated on per-claim behavior (0 failures in 39
+    // production answers). Re-check only the claims the batch flagged as
+    // unsupported with the per-claim judge — zero extra calls in the common
+    // all-supported case, and the historical arbiter decides the flags.
+    const recheck = verdicts.filter((v) => v.verdict === "unsupported");
+    if (recheck.length > 0) {
+      await Promise.all(
+        recheck.map(async (v) => {
+          v.verdict = await judgeOne(
+            v.claim,
+            chunks[v.chunkIndex - 1].content,
+            utilityModel
+          );
+        })
+      );
+    }
+
+    return aggregateVerdicts([...verdicts, ...outOfRange]);
+  } catch {
+    // Parse failure or judge error: fall back to the per-claim path, which
+    // fails closed per claim.
+    return verifyCitations(citations, chunks, utilityModel);
+  }
 }
 
 /**

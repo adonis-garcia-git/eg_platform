@@ -11,6 +11,7 @@
 import type * as analytics from "../analytics.js";
 import type * as authHelpers from "../authHelpers.js";
 import type * as cache from "../cache.js";
+import type * as chat from "../chat.js";
 import type * as chunks from "../chunks.js";
 import type * as clustering from "../clustering.js";
 import type * as clusteringHelpers from "../clusteringHelpers.js";
@@ -29,6 +30,7 @@ import type * as ingest from "../ingest.js";
 import type * as messages from "../messages.js";
 import type * as migrations from "../migrations.js";
 import type * as playground from "../playground.js";
+import type * as prewarm from "../prewarm.js";
 import type * as rateLimits from "../rateLimits.js";
 import type * as search from "../search.js";
 import type * as seed from "../seed.js";
@@ -46,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   analytics: typeof analytics;
   authHelpers: typeof authHelpers;
   cache: typeof cache;
+  chat: typeof chat;
   chunks: typeof chunks;
   clustering: typeof clustering;
   clusteringHelpers: typeof clusteringHelpers;
@@ -64,6 +67,7 @@ declare const fullApi: ApiFromModules<{
   messages: typeof messages;
   migrations: typeof migrations;
   playground: typeof playground;
+  prewarm: typeof prewarm;
   rateLimits: typeof rateLimits;
   search: typeof search;
   seed: typeof seed;

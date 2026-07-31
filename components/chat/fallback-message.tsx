@@ -1,9 +1,9 @@
-import { EggbertLogo } from "@/components/ui/eggbert-logo";
+import { AssistantBadge } from "@/components/ui/assistant-badge";
 
 export function FallbackMessage() {
   return (
     <div className="flex items-start gap-2.5">
-      <EggbertLogo size={28} bg="#9CA3AF" />
+      <AssistantBadge size={28} muted />
       <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-gray-50 px-[18px] py-3.5">
         <p className="mb-3 text-[15px] leading-relaxed text-foreground">
           I wasn&apos;t able to find a confident answer to that in the uploaded

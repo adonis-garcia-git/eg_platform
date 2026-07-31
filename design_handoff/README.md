@@ -1,5 +1,10 @@
 # Design Handoff: EG Platform — Complete UI Redesign
 
+> **Superseded (Jul 2026): the Eggbert mascot graphic was removed by product decision.**
+> All references to the Eggbert character / `EggbertLogo` in this document are historical.
+> "Eggbert" remains the product name in copy; avatar slots now use the flat monogram
+> `components/ui/assistant-badge.tsx` (see `component-stubs.tsx`).
+
 ## Overview
 
 This package contains everything needed to implement the full EG Platform UI redesign in the existing Next.js 15 + Convex + Clerk + shadcn/ui codebase. The goal is pixel-perfect parity with the HTML mockup.

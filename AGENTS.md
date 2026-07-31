@@ -100,7 +100,7 @@ npm run typecheck        # TypeScript strict check
 - Font: Inter (system fallback: sans-serif), 16px min, 1.6 line-height
 - Dark mode support from launch via `prefers-color-scheme`
 - Mobile-first responsive design
-- Mascot: active mark is `components/ui/eggbert-logo.tsx`; unshipped candidates live in `components/ui/eggbert-variants.tsx` (round 1) and `components/ui/eggbert-styles.tsx` (round 2, one style per design lineage). Regenerate the review gallery with `npx tsx --tsconfig scripts/tsconfig.gallery.json scripts/generate-style-gallery.tsx <out.html>`
+- Mascot: none, by product decision (Jul 2026) after two rejected candidate rounds. "Eggbert" stays in copy only; avatar slots use the flat monogram `components/ui/assistant-badge.tsx`. Do not reintroduce a character graphic without an explicit decision
 
 ## External Docs Lookup — Use Nia First
 

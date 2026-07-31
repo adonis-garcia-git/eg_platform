@@ -1,7 +1,5 @@
 "use client";
 
-import { EggbertLogo } from "@/components/ui/eggbert-logo";
-
 const SUGGESTIONS = [
   "When is the midterm exam?",
   "How are labs graded?",
@@ -18,15 +16,17 @@ interface ChatEmptyStateProps {
 export function ChatEmptyState({ onSuggestionClick }: ChatEmptyStateProps) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-8 py-10 text-center">
-      <EggbertLogo size={72} />
-      <h2 className="mt-5 text-2xl font-bold tracking-tight text-foreground">
+      <span className="rounded-full bg-[#EEE6F3] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-primary">
+        EG 1004
+      </span>
+      <h2 className="mt-4 text-[26px] font-bold tracking-tight text-foreground">
         Hi, I&apos;m Eggbert!
       </h2>
       <p className="mt-2 max-w-sm text-[15px] leading-relaxed text-muted-foreground">
         Your AI assistant for EG 1004. Ask me anything about labs, grading,
         lectures, or your semester project.
       </p>
-      <p className="mt-1 text-[13px] text-violet-300">
+      <p className="mt-1 text-[13px] text-violet-600">
         Every answer is cited from official course materials.
       </p>
       <div className="mt-8 grid w-full max-w-lg grid-cols-1 gap-2.5 sm:grid-cols-2">

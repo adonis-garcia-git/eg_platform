@@ -4,7 +4,6 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { useSignIn } from "@clerk/nextjs";
-import { EggbertLogo } from "@/components/ui/eggbert-logo";
 import { cn } from "@/lib/utils";
 
 type Role = "student" | "admin";
@@ -78,15 +77,12 @@ function SignInContent() {
             className="mb-9 block h-auto w-[170px]"
           />
 
-          <div className="mb-6 flex items-center gap-3.5">
-            <EggbertLogo size={52} bg="rgba(255,255,255,0.15)" />
-            <div>
-              <div className="text-[22px] font-bold tracking-tight text-white">
-                Meet Eggbert
-              </div>
-              <div className="mt-0.5 text-[13px] text-white/60">
-                Your EG 1004 course assistant
-              </div>
+          <div className="mb-6">
+            <div className="text-[22px] font-bold tracking-tight text-white">
+              Meet Eggbert
+            </div>
+            <div className="mt-1 text-[13px] text-white/60">
+              Your EG 1004 course assistant
             </div>
           </div>
           <div className="mb-5 h-0.5 w-9 rounded-sm bg-white/25" />

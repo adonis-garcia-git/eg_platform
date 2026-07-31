@@ -160,7 +160,6 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
             size="sm"
             onClick={handleOpenDocument}
             disabled={!openLink}
-            className="bg-primary text-white hover:bg-primary/90"
           >
             <ExternalLink className="mr-1.5 h-4 w-4" aria-hidden />
             Open document

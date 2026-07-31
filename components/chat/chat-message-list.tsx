@@ -44,7 +44,7 @@ export function ChatMessageList({
 function PendingUserBubble({ text }: { text: string }) {
   return (
     <div className="flex w-full justify-end">
-      <div className="w-fit max-w-[80%] rounded-[12px_12px_4px_12px] bg-primary px-4 py-2.5 text-[15px] leading-relaxed text-white">
+      <div className="w-fit max-w-[80%] rounded-[12px_12px_4px_12px] bg-primary px-4 py-2.5 text-[15px] leading-relaxed text-primary-foreground">
         <p className="whitespace-pre-wrap break-words">{text}</p>
       </div>
     </div>

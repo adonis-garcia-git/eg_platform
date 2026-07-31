@@ -86,7 +86,7 @@ export default function WeakSpotsPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="inline-flex items-center gap-1 text-amber-600">
+                          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
                             <AlertTriangle className="h-3.5 w-3.5" />
                             {t.unansweredCount}
                           </span>

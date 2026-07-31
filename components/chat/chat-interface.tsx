@@ -613,11 +613,11 @@ export function ChatInterface() {
         {/* Mobile sources entry point: a slim chip bar under the top bar —
             the floating mid-viewport tab would sit on top of the prose. */}
         {!panelOpen && enrichedSources.length > 0 && (
-          <div className="flex justify-end border-b border-border bg-white px-4 py-1.5 md:hidden">
+          <div className="flex justify-end border-b border-border bg-background px-4 py-1.5 md:hidden">
             <button
               type="button"
               onClick={() => setPanelOpen(true)}
-              className="flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-violet-100"
+              className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/20"
             >
               <FileText className="h-3.5 w-3.5" />
               {enrichedSources.length} source
@@ -626,7 +626,7 @@ export function ChatInterface() {
           </div>
         )}
         {feedbackBlocking && (
-          <div className="mx-4 mt-2 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <div className="mx-4 mt-2 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
             <span className="flex items-center gap-1">
               <ThumbsUp className="h-3.5 w-3.5" />
               <ThumbsDown className="h-3.5 w-3.5" />
@@ -681,7 +681,7 @@ export function ChatInterface() {
           type="button"
           onClick={() => setPanelOpen(true)}
           aria-label={`Show ${enrichedSources.length} source${enrichedSources.length === 1 ? "" : "s"}`}
-          className="group fixed right-0 top-1/2 z-20 hidden -translate-y-1/2 items-center gap-1.5 rounded-l-full border border-r-0 border-violet-200 bg-white py-2.5 pl-3 pr-2.5 shadow-md transition-all hover:bg-violet-50 hover:pr-3.5 md:flex"
+          className="group fixed right-0 top-1/2 z-20 hidden -translate-y-1/2 items-center gap-1.5 rounded-l-full border border-r-0 border-primary/25 bg-card py-2.5 pl-3 pr-2.5 shadow-md transition-all hover:bg-accent hover:pr-3.5 md:flex"
         >
           <ChevronLeft className="h-4 w-4 text-primary transition-transform group-hover:-translate-x-0.5" />
           <FileText className="h-4 w-4 text-primary" />

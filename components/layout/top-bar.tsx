@@ -13,6 +13,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { SidebarContent } from "@/components/layout/purple-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { cn, sanitizeChatTitle } from "@/lib/utils";
 
 const ADMIN_PAGE_LABELS: Record<string, string> = {
@@ -206,6 +207,7 @@ export function TopBar() {
           {courseBadge}
         </span>
       )}
+      <ThemeToggle className="text-white hover:bg-white/10 hover:text-white" />
       {cta}
     </header>
   );

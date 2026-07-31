@@ -36,7 +36,7 @@ export function ChatEmptyState({ onSuggestionClick }: ChatEmptyStateProps) {
             <button
               key={suggestion}
               onClick={() => onSuggestionClick(suggestion)}
-              className="rounded-lg border border-border bg-white p-3 text-left transition-all hover:border-primary hover:shadow-md"
+              className="rounded-lg border border-border bg-card p-3 text-left transition-all hover:border-primary hover:shadow-md"
             >
               <span className="text-[13px] text-foreground">{suggestion}</span>
             </button>

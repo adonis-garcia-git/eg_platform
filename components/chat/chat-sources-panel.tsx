@@ -130,7 +130,7 @@ function SourceCard({ source }: { source: SourceBadgeData }) {
       onClick={handleOpen}
       disabled={!openLink}
       className={cn(
-        "group flex w-full flex-col overflow-hidden rounded-xl border border-border bg-white text-left shadow-sm transition-all",
+        "group flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left shadow-sm transition-all",
         openLink
           ? "cursor-pointer hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
           : "cursor-default"

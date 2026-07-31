@@ -66,7 +66,7 @@ export default function PlaygroundPage() {
       />
 
       <div className="flex flex-1 overflow-hidden">
-        <aside className="flex w-[280px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-border bg-gray-50 p-5">
+        <aside className="flex w-[280px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-border bg-muted p-5">
           <div>
             <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
               Query
@@ -76,7 +76,7 @@ export default function PlaygroundPage() {
               onChange={(e) => setQuery(e.target.value)}
               rows={4}
               placeholder="e.g. What is the grading breakdown for EG 1004?"
-              className="w-full resize-y rounded-lg border-[1.5px] border-violet-200 bg-white px-3 py-2.5 text-[13px] leading-relaxed outline-none focus:border-primary"
+              className="w-full resize-y rounded-lg border-[1.5px] border-primary/25 bg-card px-3 py-2.5 text-[13px] leading-relaxed outline-none focus:border-primary"
             />
           </div>
 
@@ -108,7 +108,7 @@ export default function PlaygroundPage() {
           <button
             onClick={handleRun}
             disabled={running || !query.trim() || !course}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary py-2.5 text-sm font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary py-2.5 text-sm font-bold text-primary-foreground transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
           >
             {running ? (
               <>
@@ -122,7 +122,7 @@ export default function PlaygroundPage() {
           </button>
 
           {result && (
-            <div className="rounded-lg border border-border bg-white px-3 py-2 text-[11px] text-muted-foreground">
+            <div className="rounded-lg border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
               <div className="font-mono">
                 {result.latencyMs} ms · {result.chunks.length} chunks
               </div>
@@ -142,7 +142,7 @@ export default function PlaygroundPage() {
 
           {result && (
             <>
-              <section className="rounded-xl border border-border bg-white p-5">
+              <section className="rounded-xl border border-border bg-card p-5">
                 <div className="mb-1 text-[15px] font-bold tracking-tight text-foreground">
                   Multi-Query Expansion
                 </div>
@@ -155,7 +155,7 @@ export default function PlaygroundPage() {
                   {result.expansions.map((q, i) => (
                     <div
                       key={i}
-                      className="flex items-start gap-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2"
+                      className="flex items-start gap-3 rounded-lg border border-primary/25 bg-accent px-3 py-2"
                     >
                       <span className="font-mono text-[11px] font-bold text-primary">
                         Q{i + 1}
@@ -168,7 +168,7 @@ export default function PlaygroundPage() {
                 </div>
               </section>
 
-              <section className="rounded-xl border border-border bg-white p-5">
+              <section className="rounded-xl border border-border bg-card p-5">
                 <div className="mb-1 text-[15px] font-bold tracking-tight text-foreground">
                   Retrieved Chunks
                 </div>
@@ -271,7 +271,7 @@ function ToggleField({
           onClick={() => onChange(!checked)}
           className={cn(
             "relative h-[22px] w-10 rounded-full transition-colors",
-            checked ? "bg-primary" : "bg-gray-300"
+            checked ? "bg-primary" : "bg-muted-foreground/40"
           )}
         >
           <span
@@ -301,8 +301,8 @@ function ChunkRow({
         className={cn(
           "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-mono text-sm font-bold",
           isTop
-            ? "bg-primary text-white"
-            : "bg-violet-100 text-primary"
+            ? "bg-primary text-primary-foreground"
+            : "bg-primary/15 text-primary"
         )}
       >
         {chunk.rank}
@@ -350,7 +350,7 @@ function EmptyState() {
   return (
     <div className="flex flex-1 items-center justify-center">
       <div className="flex max-w-md flex-col items-center gap-3 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-100">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15">
           <FlaskConical className="size-6 text-primary" />
         </div>
         <h3 className="text-lg font-bold text-foreground">

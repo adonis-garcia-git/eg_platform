@@ -10,7 +10,7 @@ export function FallbackMessage() {
   return (
     <div className="flex items-start gap-2.5">
       <EggbertLogo size={32} bg="#9CA3AF" />
-      <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-gray-50 px-[18px] py-3.5">
+      <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-muted px-[18px] py-3.5">
         <p className="mb-3 text-[15px] leading-relaxed text-foreground">
           I wasn&apos;t able to find a confident answer to that in the uploaded
           {course?.code ?? "course"} materials.
@@ -25,13 +25,13 @@ export function FallbackMessage() {
               key={s}
               className="flex items-center gap-2 text-[13px] text-muted-foreground"
             >
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-200" />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary/30" />
               {s}
             </li>
           ))}
         </ul>
-        <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1">
-          <span className="text-[11px] font-bold text-amber-700">
+        <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 dark:border-amber-500/40 dark:bg-amber-500/10">
+          <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
             ⚠ Fallback response
           </span>
         </div>

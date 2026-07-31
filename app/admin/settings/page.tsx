@@ -247,7 +247,7 @@ export default function SettingsPage() {
           <Button
             onClick={handleSave}
             disabled={!isDirty || saving}
-            className={cn(saved && "bg-green-600 hover:bg-green-700")}
+            className={cn(saved && "bg-green-600 text-white hover:bg-green-700")}
           >
             {saving && <Loader2 className="animate-spin" size={14} />}
             {saved ? "✓ Saved" : "Save Settings"}
@@ -274,7 +274,7 @@ export default function SettingsPage() {
                   value={draft.semester}
                   onChange={(e) => patch("semester", e.target.value)}
                   placeholder="Spring 2026"
-                  className="w-full rounded-lg border-[1.5px] border-border bg-white px-3 py-2 text-sm outline-none focus:border-primary"
+                  className="w-full rounded-lg border-[1.5px] border-border bg-card px-3 py-2 text-sm outline-none focus:border-primary"
                 />
               </FieldRow>
               <FieldRow label="Active students">
@@ -306,9 +306,9 @@ export default function SettingsPage() {
               value={draft.systemPrompt}
               onChange={(e) => patch("systemPrompt", e.target.value)}
               rows={8}
-              className="w-full resize-y rounded-lg border-[1.5px] border-border bg-white px-3.5 py-2.5 font-mono text-[13px] leading-[1.55] outline-none focus:border-primary"
+              className="w-full resize-y rounded-lg border-[1.5px] border-border bg-card px-3.5 py-2.5 font-mono text-[13px] leading-[1.55] outline-none focus:border-primary"
             />
-            <div className="mt-2 flex items-center justify-between text-[11px] text-[#9CA3AF]">
+            <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground/70">
               <span>
                 {characterCount.toLocaleString()} characters · {wordCount} words
                 {lastEditAt && (
@@ -402,7 +402,7 @@ export default function SettingsPage() {
                 value={draft.answerModel}
                 onChange={(e) => patch("answerModel", e.target.value)}
                 placeholder="claude-sonnet-4-6"
-                className="w-full rounded-lg border-[1.5px] border-border bg-white px-3 py-2 font-mono text-sm outline-none focus:border-primary"
+                className="w-full rounded-lg border-[1.5px] border-border bg-card px-3 py-2 font-mono text-sm outline-none focus:border-primary"
               />
             </FieldRow>
             <FieldRow
@@ -413,7 +413,7 @@ export default function SettingsPage() {
                 value={draft.rerankModel}
                 onChange={(e) => patch("rerankModel", e.target.value)}
                 placeholder="claude-haiku-4-5-20251001"
-                className="w-full rounded-lg border-[1.5px] border-border bg-white px-3 py-2 font-mono text-sm outline-none focus:border-primary"
+                className="w-full rounded-lg border-[1.5px] border-border bg-card px-3 py-2 font-mono text-sm outline-none focus:border-primary"
               />
             </FieldRow>
 
@@ -450,7 +450,7 @@ export default function SettingsPage() {
                         parseInt(e.target.value, 10) || 0
                       )
                     }
-                    className="w-[100px] rounded-lg border-[1.5px] border-border bg-white px-3 py-2 font-mono text-sm outline-none focus:border-primary"
+                    className="w-[100px] rounded-lg border-[1.5px] border-border bg-card px-3 py-2 font-mono text-sm outline-none focus:border-primary"
                   />
                   <span className="text-sm text-muted-foreground">tokens</span>
                 </div>
@@ -465,7 +465,7 @@ export default function SettingsPage() {
             />
 
             <div className="rounded-lg bg-muted px-3.5 py-2.5 text-xs text-muted-foreground">
-              <span className="font-bold text-[#374151]">
+              <span className="font-bold text-foreground">
                 Embedding model (read-only):
               </span>{" "}
               <span className="font-mono text-foreground">
@@ -474,14 +474,14 @@ export default function SettingsPage() {
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-100 px-3.5 py-2.5">
-              <div className="text-xs leading-snug text-amber-900">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-100 px-3.5 py-2.5 dark:border-amber-500/30 dark:bg-amber-500/10">
+              <div className="text-xs leading-snug text-amber-900 dark:text-amber-300">
                 If a model retires, the platform automatically falls back to a
                 previous Claude version.
               </div>
               <Link
                 href="/admin/health"
-                className="flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900"
+                className="flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-card px-3 py-1.5 text-xs font-bold text-amber-900 dark:border-amber-500/30 dark:text-amber-300"
               >
                 System Health <ChevronRight size={12} />
               </Link>
@@ -510,7 +510,7 @@ export default function SettingsPage() {
                         parseInt(e.target.value, 10) || 0
                       )
                     }
-                    className="w-[100px] rounded-lg border-[1.5px] border-border bg-white px-3 py-2 font-mono text-sm outline-none focus:border-primary"
+                    className="w-[100px] rounded-lg border-[1.5px] border-border bg-card px-3 py-2 font-mono text-sm outline-none focus:border-primary"
                   />
                   <span className="text-sm text-muted-foreground">queries</span>
                 </div>
@@ -529,7 +529,7 @@ export default function SettingsPage() {
                         parseInt(e.target.value, 10) || 0
                       )
                     }
-                    className="w-[100px] rounded-lg border-[1.5px] border-border bg-white px-3 py-2 font-mono text-sm outline-none focus:border-primary"
+                    className="w-[100px] rounded-lg border-[1.5px] border-border bg-card px-3 py-2 font-mono text-sm outline-none focus:border-primary"
                   />
                   <span className="text-sm text-muted-foreground">queries</span>
                 </div>
@@ -597,7 +597,7 @@ export default function SettingsPage() {
           <Button
             onClick={handleSave}
             disabled={!isDirty || saving}
-            className={cn(saved && "bg-green-600 hover:bg-green-700")}
+            className={cn(saved && "bg-green-600 text-white hover:bg-green-700")}
           >
             {saving && <Loader2 className="animate-spin" size={14} />}
             {saved ? "✓ Saved" : "Save Settings"}
@@ -626,10 +626,10 @@ export default function SettingsPage() {
                 }
                 statusColor={
                   course.reembedStatus === "error"
-                    ? "#DC2626"
+                    ? "light-dark(#DC2626, #F87171)"
                     : course.reembedStatus === "running"
-                      ? "#B45309"
-                      : "#6B7280"
+                      ? "light-dark(#B45309, #FBBF24)"
+                      : "var(--muted-foreground)"
                 }
                 buttonLabel="Re-embed"
                 busy={reembedBusy}
@@ -749,7 +749,7 @@ function DangerRow({
   title,
   description,
   status,
-  statusColor = "#6B7280",
+  statusColor = "var(--muted-foreground)",
   buttonLabel,
   buttonVariant = "outline",
   busy,
@@ -780,7 +780,7 @@ function DangerRow({
           "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
           buttonVariant === "solid"
             ? "bg-red-600 text-white hover:bg-red-700"
-            : "border border-red-300 bg-white text-red-700 hover:border-red-500"
+            : "border border-red-300 bg-card text-red-700 hover:border-red-500 dark:border-red-500/30 dark:text-red-400 dark:hover:border-red-500"
         )}
       >
         {busy && <Loader2 size={12} className="animate-spin" />}

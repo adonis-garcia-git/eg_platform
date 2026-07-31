@@ -120,7 +120,7 @@ export function ChatInput({
     <div className="border-t bg-background px-4 py-3">
       <div className="mx-auto max-w-3xl">
         {hasAttachment && (
-          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-violet-200 bg-violet-50/60 px-3 py-2">
+          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-primary/25 bg-accent/50 px-3 py-2">
             <Paperclip className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span
               className="max-w-[180px] truncate text-xs font-medium text-foreground"
@@ -147,7 +147,7 @@ export function ChatInput({
                 onChange={(e) =>
                   onWorkTypeChange?.(e.target.value as WorkType)
                 }
-                className="rounded-md border border-violet-200 bg-white px-2 py-1 text-xs text-foreground outline-none focus:ring-2 focus:ring-primary/20"
+                className="rounded-md border border-primary/25 bg-card px-2 py-1 text-xs text-foreground outline-none focus:ring-2 focus:ring-primary/20"
               >
                 {(Object.keys(WORK_TYPE_LABELS) as WorkType[]).map((t) => (
                   <option key={t} value={t}>
@@ -163,7 +163,7 @@ export function ChatInput({
                 id="rubric"
                 value={selectedRubricId ?? ""}
                 onChange={(e) => onSelectRubric?.(e.target.value)}
-                className="max-w-[200px] rounded-md border border-violet-200 bg-white px-2 py-1 text-xs text-foreground outline-none focus:ring-2 focus:ring-primary/20"
+                className="max-w-[200px] rounded-md border border-primary/25 bg-card px-2 py-1 text-xs text-foreground outline-none focus:ring-2 focus:ring-primary/20"
               >
                 {rubricOptions.length === 0 ? (
                   <option value="">No rubrics available</option>

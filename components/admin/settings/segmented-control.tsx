@@ -19,7 +19,7 @@ export function SegmentedControl<T extends string>({
   options,
 }: SegmentedControlProps<T>) {
   return (
-    <div className="flex gap-1.5 rounded-lg bg-gray-100 p-1">
+    <div className="flex gap-1.5 rounded-lg bg-muted p-1">
       {options.map((opt) => {
         const active = value === opt.id;
         return (
@@ -30,7 +30,7 @@ export function SegmentedControl<T extends string>({
             className={cn(
               "flex-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition-all",
               active
-                ? "bg-white text-primary shadow-sm"
+                ? "bg-background text-primary shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >

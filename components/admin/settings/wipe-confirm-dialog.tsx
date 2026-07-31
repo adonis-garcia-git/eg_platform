@@ -56,7 +56,7 @@ export function WipeConfirmDialog({
         <div className="my-2">
           <label className="mb-1.5 block text-xs font-semibold text-foreground">
             Type{" "}
-            <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[12px] text-foreground">
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[12px] text-foreground">
               {courseCode}
             </code>{" "}
             to confirm
@@ -65,7 +65,7 @@ export function WipeConfirmDialog({
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={courseCode}
-            className="w-full rounded-lg border-[1.5px] border-border bg-white px-3 py-2 font-mono text-sm outline-none focus:border-primary"
+            className="w-full rounded-lg border-[1.5px] border-border bg-input px-3 py-2 font-mono text-sm outline-none focus:border-primary"
           />
         </div>
 
@@ -83,7 +83,7 @@ export function WipeConfirmDialog({
                 setBusy(false);
               }
             }}
-            className={cn("bg-red-600 hover:bg-red-700")}
+            className={cn("bg-red-600 text-white hover:bg-red-700")}
           >
             {busy && <Loader2 size={14} className="mr-1.5 animate-spin" />}
             Wipe history

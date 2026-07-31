@@ -60,10 +60,7 @@ function SignInContent() {
   return (
     <div className="flex min-h-screen bg-secondary">
       {/* Left brand panel */}
-      <aside
-        className="relative hidden w-[420px] shrink-0 flex-col overflow-hidden p-12 md:flex"
-        style={{ background: "var(--primary)" }}
-      >
+      <aside className="relative hidden w-[420px] shrink-0 flex-col overflow-hidden bg-nyu-violet p-12 md:flex">
         <div className="pointer-events-none absolute -right-[100px] -top-[100px] h-[380px] w-[380px] rounded-full border border-white/[0.08]" />
         <div className="pointer-events-none absolute -left-[60px] bottom-20 h-[260px] w-[260px] rounded-full border border-white/[0.06]" />
         <div className="pointer-events-none absolute -bottom-[30px] right-[50px] h-[160px] w-[160px] rounded-full bg-white/[0.04]" />
@@ -131,7 +128,7 @@ function SignInContent() {
           </p>
 
           {/* Role toggle */}
-          <div className="mb-6 flex gap-1 rounded-lg bg-gray-100 p-1">
+          <div className="mb-6 flex gap-1 rounded-lg bg-muted p-1">
             {(
               [
                 ["student", "I'm a Student"],
@@ -147,7 +144,7 @@ function SignInContent() {
                   className={cn(
                     "flex-1 rounded-lg py-2 text-[13px] font-semibold transition-all",
                     active
-                      ? "bg-white text-primary shadow-sm"
+                      ? "bg-card text-primary shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -158,7 +155,7 @@ function SignInContent() {
           </div>
 
           {error && (
-            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
               {error}
             </div>
           )}
@@ -168,7 +165,7 @@ function SignInContent() {
             type="button"
             onClick={handleSso}
             disabled={!isLoaded}
-            className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-border bg-white px-4 py-3 text-sm font-semibold text-foreground transition-all hover:border-primary hover:shadow-[0_0_0_3px_rgba(87,6,140,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground transition-all hover:border-primary hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--ring)_12%,transparent)] hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
               <path
@@ -197,7 +194,7 @@ function SignInContent() {
           </p>
 
           {role === "admin" && (
-            <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50 px-3.5 py-3 text-xs leading-relaxed text-violet-800">
+            <div className="mt-4 rounded-lg border border-primary/20 bg-accent/60 px-3.5 py-3 text-xs leading-relaxed text-accent-foreground">
               Admin access is restricted to authorized EG 1004 course staff.
               Contact your department coordinator to request access.
             </div>

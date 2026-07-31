@@ -172,7 +172,7 @@ export default function SetupPage() {
       label: "Flagged answers",
       value: (queue?.length ?? 0).toLocaleString(),
       sub: "awaiting review",
-      color: "#F59E0B",
+      color: "light-dark(#F59E0B, #FBBF24)",
     },
     {
       label: "Positive feedback",
@@ -181,13 +181,13 @@ export default function SetupPage() {
           ? `${feedbackStats.satisfactionPercent}%`
           : "—",
       sub: "all time",
-      color: "#16A34A",
+      color: "light-dark(#16A34A, #4ADE80)",
     },
     {
       label: "Documents indexed",
       value: (documents ?? []).length.toLocaleString(),
       sub: `across ${new Set((documents ?? []).map((d) => d.category).filter(Boolean)).size} types`,
-      color: "#1D4ED8",
+      color: "light-dark(#1D4ED8, #60A5FA)",
     },
   ];
 
@@ -215,8 +215,8 @@ export default function SetupPage() {
           className={cn(
             "flex flex-col items-start gap-6 rounded-2xl border p-7 sm:flex-row sm:items-center sm:gap-8",
             allDone
-              ? "border-green-300 bg-green-50"
-              : "border-border bg-white"
+              ? "border-green-300 bg-green-50 dark:border-green-500/30 dark:bg-green-500/10"
+              : "border-border bg-card"
           )}
         >
           <div className="relative h-[90px] w-[90px] shrink-0">
@@ -226,7 +226,7 @@ export default function SetupPage() {
                 cy="45"
                 r="38"
                 fill="none"
-                stroke="#F3F4F6"
+                stroke="var(--muted)"
                 strokeWidth="8"
               />
               <circle
@@ -234,7 +234,7 @@ export default function SetupPage() {
                 cy="45"
                 r="38"
                 fill="none"
-                stroke={allDone ? "#16A34A" : "var(--primary)"}
+                stroke={allDone ? "light-dark(#16A34A, #4ADE80)" : "var(--primary)"}
                 strokeWidth="8"
                 strokeDasharray={2 * Math.PI * 38}
                 strokeDashoffset={ringDashOffset}
@@ -246,11 +246,15 @@ export default function SetupPage() {
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span
                 className="text-xl font-extrabold leading-none"
-                style={{ color: allDone ? "#16A34A" : "var(--primary)" }}
+                style={{
+                  color: allDone
+                    ? "light-dark(#16A34A, #4ADE80)"
+                    : "var(--primary)",
+                }}
               >
                 {pct}%
               </span>
-              <span className="mt-0.5 text-[10px] text-gray-400">done</span>
+              <span className="mt-0.5 text-[10px] text-muted-foreground/70">done</span>
             </div>
           </div>
 
@@ -265,12 +269,14 @@ export default function SetupPage() {
                 ? "Everything is configured. Share the student link and monitor usage from the Dashboard."
                 : `Complete ${steps.length - doneCount} more step${steps.length - doneCount === 1 ? "" : "s"} to fully launch Eggbert for your class.`}
             </div>
-            <div className="h-2 max-w-[400px] rounded-full bg-gray-100">
+            <div className="h-2 max-w-[400px] rounded-full bg-muted">
               <div
                 className="h-full rounded-full transition-[width] duration-500"
                 style={{
                   width: `${pct}%`,
-                  background: allDone ? "#16A34A" : "var(--primary)",
+                  background: allDone
+                    ? "light-dark(#16A34A, #4ADE80)"
+                    : "var(--primary)",
                 }}
               />
             </div>
@@ -278,7 +284,7 @@ export default function SetupPage() {
 
           {!allDone && nextStep && (
             <div className="text-right">
-              <div className="mb-1.5 text-xs text-gray-400">Next up</div>
+              <div className="mb-1.5 text-xs text-muted-foreground/70">Next up</div>
               <div className="max-w-[160px] text-[13px] font-semibold leading-snug text-foreground">
                 {nextStep.title}
               </div>
@@ -292,8 +298,10 @@ export default function SetupPage() {
               <div
                 key={step.id}
                 className={cn(
-                  "flex gap-3.5 rounded-xl border bg-white p-[18px]",
-                  step.done ? "border-green-200" : "border-border"
+                  "flex gap-3.5 rounded-xl border bg-card p-[18px]",
+                  step.done
+                    ? "border-green-200 dark:border-green-500/30"
+                    : "border-border"
                 )}
               >
                 <div
@@ -301,7 +309,7 @@ export default function SetupPage() {
                     "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2",
                     step.done
                       ? "border-green-500 bg-green-500"
-                      : "border-violet-300 bg-white"
+                      : "border-primary/25 bg-card"
                   )}
                 >
                   {step.done && (
@@ -324,21 +332,21 @@ export default function SetupPage() {
 
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex items-center gap-2">
-                    <span className="font-mono text-[11px] font-bold text-gray-400">
+                    <span className="font-mono text-[11px] font-bold text-muted-foreground/70">
                       {String(i + 1).padStart(2, "0")}
                     </span>
                     <span
                       className={cn(
                         "text-sm font-bold",
                         step.done
-                          ? "text-gray-400 line-through"
+                          ? "text-muted-foreground/70 line-through"
                           : "text-foreground"
                       )}
                     >
                       {step.title}
                     </span>
                     {step.done && (
-                      <span className="rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-bold text-green-700">
+                      <span className="rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-bold text-green-700 dark:bg-green-500/10 dark:text-green-400">
                         Done
                       </span>
                     )}
@@ -347,7 +355,7 @@ export default function SetupPage() {
                     {step.desc}
                   </p>
                   <div className="flex items-center gap-2.5">
-                    <span className="font-mono text-[11px] text-gray-400">
+                    <span className="font-mono text-[11px] text-muted-foreground/70">
                       {step.stat}
                     </span>
                     {!step.done &&
@@ -371,15 +379,15 @@ export default function SetupPage() {
               </div>
             ))}
 
-            <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3.5 text-[13px] leading-relaxed text-sky-800">
+            <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3.5 text-[13px] leading-relaxed text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
               <strong>Need help?</strong> Check the platform documentation or
               contact your NYU Tandon IT coordinator.
             </div>
           </div>
 
           <div className="flex w-full shrink-0 flex-col gap-4 lg:w-[280px]">
-            <div className="overflow-hidden rounded-xl border border-border bg-white">
-              <div className="border-b border-[#F3F4F6] px-[18px] py-3.5 text-sm font-bold text-foreground">
+            <div className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="border-b border-border px-[18px] py-3.5 text-sm font-bold text-foreground">
                 Platform at a glance
               </div>
               <div className="py-1">
@@ -388,14 +396,14 @@ export default function SetupPage() {
                     key={i}
                     className={cn(
                       "flex items-center justify-between px-[18px] py-3",
-                      i < quickStats.length - 1 && "border-b border-[#F9FAFB]"
+                      i < quickStats.length - 1 && "border-b border-border"
                     )}
                   >
                     <div>
                       <div className="text-[11px] text-muted-foreground">
                         {stat.label}
                       </div>
-                      <div className="text-[10px] text-gray-400">
+                      <div className="text-[10px] text-muted-foreground/70">
                         {stat.sub}
                       </div>
                     </div>
@@ -410,7 +418,7 @@ export default function SetupPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-border bg-white p-[18px]">
+            <div className="rounded-xl border border-border bg-card p-[18px]">
               <div className="mb-3.5 text-sm font-bold text-foreground">
                 💡 Tips for better answers
               </div>
@@ -420,7 +428,7 @@ export default function SetupPage() {
                     key={i}
                     className={cn(
                       "pb-3",
-                      i < TIPS.length - 1 && "border-b border-[#F9FAFB]"
+                      i < TIPS.length - 1 && "border-b border-border"
                     )}
                   >
                     <div className="mb-0.5 text-[13px] font-semibold text-foreground">
@@ -434,20 +442,20 @@ export default function SetupPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-violet-200 bg-violet-100 p-[18px]">
+            <div className="rounded-xl border border-primary/25 bg-accent p-[18px]">
               <div className="mb-1.5 text-sm font-bold text-primary">
                 Share with students
               </div>
-              <div className="mb-3 text-xs leading-relaxed text-violet-800">
+              <div className="mb-3 text-xs leading-relaxed text-accent-foreground">
                 Students sign in with their NYU credentials. No extra setup
                 needed.
               </div>
-              <div className="mb-2.5 truncate rounded-lg border border-violet-200 bg-white px-3 py-2 font-mono text-xs text-foreground">
+              <div className="mb-2.5 truncate rounded-lg border border-primary/25 bg-card px-3 py-2 font-mono text-xs text-foreground">
                 {studentLink}
               </div>
               <button
                 onClick={copyLink}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary py-2.5 text-[13px] font-semibold text-white"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary py-2.5 text-[13px] font-semibold text-primary-foreground"
               >
                 <Copy size={13} /> Copy Link
               </button>

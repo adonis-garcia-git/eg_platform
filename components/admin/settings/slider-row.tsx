@@ -27,7 +27,7 @@ export function SliderRow({
   return (
     <div>
       <div className="mb-2 flex items-baseline justify-between">
-        <label className="text-xs font-bold tracking-[0.02em] text-[#374151]">
+        <label className="text-xs font-bold tracking-[0.02em] text-foreground">
           {label}
         </label>
         <span className="font-mono text-[13px] font-bold text-primary">
@@ -47,7 +47,7 @@ export function SliderRow({
         }}
       />
       {hint && (
-        <div className="mt-1 text-[11px] text-[#9CA3AF]">{hint}</div>
+        <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>
       )}
     </div>
   );

@@ -19,16 +19,16 @@ export function SettingsCard({
   return (
     <div
       className={cn(
-        "flex h-full flex-col overflow-hidden rounded-xl border bg-white",
-        danger ? "border-red-300" : "border-border",
+        "flex h-full flex-col overflow-hidden rounded-xl border bg-card",
+        danger ? "border-red-300 dark:border-red-500/30" : "border-border",
         className
       )}
     >
-      <div className="border-b border-[#F3F4F6] px-5 pt-4 pb-3">
+      <div className="border-b border-border px-5 pt-4 pb-3">
         <div
           className={cn(
             "text-sm font-bold tracking-[-0.01em]",
-            danger ? "text-red-700" : "text-foreground"
+            danger ? "text-red-700 dark:text-red-400" : "text-foreground"
           )}
         >
           {title}
@@ -53,11 +53,11 @@ interface FieldRowProps {
 export function FieldRow({ label, hint, children }: FieldRowProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-xs font-bold tracking-[0.02em] text-[#374151]">
+      <label className="text-xs font-bold tracking-[0.02em] text-foreground">
         {label}
       </label>
       {children}
-      {hint && <div className="text-[11px] text-[#9CA3AF]">{hint}</div>}
+      {hint && <div className="text-[11px] text-muted-foreground">{hint}</div>}
     </div>
   );
 }

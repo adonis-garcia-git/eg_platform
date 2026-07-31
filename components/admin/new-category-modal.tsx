@@ -53,7 +53,7 @@ export function NewCategoryModal({
       onClick={onClose}
     >
       <div
-        className="w-[360px] rounded-2xl bg-white p-7 shadow-2xl"
+        className="w-[360px] rounded-2xl bg-card p-7 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-1 text-[17px] font-bold text-foreground">
@@ -70,7 +70,7 @@ export function NewCategoryModal({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Problem Set, Exam, Project Brief"
-          className="mb-[18px] w-full rounded-lg border-[1.5px] border-violet-200 px-3 py-2.5 text-sm outline-none focus:border-primary"
+          className="mb-[18px] w-full rounded-lg border-[1.5px] border-primary/25 bg-input px-3 py-2.5 text-sm outline-none focus:border-primary"
         />
 
         <label className="mb-2 block text-[13px] font-semibold text-foreground">
@@ -87,7 +87,7 @@ export function NewCategoryModal({
                 background: p,
                 border:
                   color === p
-                    ? "3px solid #111827"
+                    ? "3px solid var(--foreground)"
                     : "2px solid transparent",
               }}
             />
@@ -105,7 +105,10 @@ export function NewCategoryModal({
             <span className="text-xs text-muted-foreground">Preview:</span>
             <span
               className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
-              style={{ background: color + "18", color }}
+              style={{
+                background: buildCustomTypeColor(color).bg,
+                color: buildCustomTypeColor(color).text,
+              }}
             >
               {trimmed}
             </span>
@@ -115,14 +118,14 @@ export function NewCategoryModal({
         <div className="flex gap-2">
           <button
             onClick={onClose}
-            className="flex-1 rounded-lg border border-border bg-white px-3 py-2.5 text-sm font-semibold text-foreground"
+            className="flex-1 rounded-lg border border-border bg-card px-3 py-2.5 text-sm font-semibold text-foreground"
           >
             Cancel
           </button>
           <button
             onClick={submit}
             disabled={!trimmed}
-            className="flex-1 rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400"
+            className="flex-1 rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
           >
             Create Category
           </button>

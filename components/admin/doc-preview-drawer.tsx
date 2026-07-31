@@ -20,11 +20,14 @@ const PdfThumbnail = dynamic(
   }
 );
 
-const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  ready: { bg: "#F0FDF4", text: "#15803D" },
-  processing: { bg: "#FFFBEB", text: "#B45309" },
-  uploading: { bg: "#FFFBEB", text: "#B45309" },
-  error: { bg: "#FFF1F2", text: "#BE123C" },
+const STATUS_CLASSES: Record<string, string> = {
+  ready:
+    "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
+  processing:
+    "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
+  uploading:
+    "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
+  error: "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400",
 };
 
 function formatBytes(n: number | undefined): string {
@@ -47,8 +50,8 @@ function FullDocPreview({
 
   return (
     <div className="flex justify-center">
-      <div className="w-[300px] overflow-hidden rounded-lg border border-border bg-white shadow-[0_4px_20px_rgba(0,0,0,0.1)]">
-        <div className="flex min-h-[200px] items-center justify-center bg-gray-50">
+      <div className="w-[300px] overflow-hidden rounded-lg border border-border bg-card shadow-[0_4px_20px_rgba(0,0,0,0.1)]">
+        <div className="flex min-h-[200px] items-center justify-center bg-muted">
           {showPdf ? (
             <PdfThumbnail url={storageUrl!} pageNumber={1} width={300} />
           ) : (
@@ -62,11 +65,11 @@ function FullDocPreview({
             </div>
           )}
         </div>
-        <div className="flex justify-between border-t border-gray-100 bg-gray-50 px-2.5 py-1">
-          <span className="truncate font-mono text-[9px] text-gray-400">
+        <div className="flex justify-between border-t border-border bg-muted px-2.5 py-1">
+          <span className="truncate font-mono text-[9px] text-muted-foreground/70">
             {doc.fileName}
           </span>
-          <span className="ml-2 shrink-0 font-mono text-[9px] text-gray-400">
+          <span className="ml-2 shrink-0 font-mono text-[9px] text-muted-foreground/70">
             p.1 · {formatBytes(doc.fileSizeBytes)}
           </span>
         </div>
@@ -101,8 +104,8 @@ export function DocPreviewDrawer({
 
   const color = colorsForType(document.category, customColors);
   const tagColor = color;
-  const statusColor =
-    STATUS_COLORS[document.status] ?? STATUS_COLORS.processing;
+  const statusClass =
+    STATUS_CLASSES[document.status] ?? STATUS_CLASSES.processing;
 
   const metadataItems: Array<{ label: string; value: string; mono?: boolean }> =
     [
@@ -135,7 +138,7 @@ export function DocPreviewDrawer({
     >
       <div className="flex-1 bg-black/30" />
       <div
-        className="animate-slide-in-right flex w-[460px] flex-col overflow-hidden border-l border-border bg-white"
+        className="animate-slide-in-right flex w-[460px] flex-col overflow-hidden border-l border-border bg-card"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3 border-b border-border px-5 py-[18px]">
@@ -153,8 +156,7 @@ export function DocPreviewDrawer({
                 </span>
               )}
               <span
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                style={{ background: statusColor.bg, color: statusColor.text }}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusClass}`}
               >
                 <span
                   className="h-[5px] w-[5px] rounded-full"
@@ -204,10 +206,7 @@ export function DocPreviewDrawer({
             </div>
             <div
               className="rounded-lg px-3.5 py-2.5 text-[13px] leading-[1.65] text-foreground"
-              style={{
-                background: color.light,
-                borderLeft: `3px solid ${color.accent}`,
-              }}
+              style={{ background: color.light }}
             >
               {sampleChunk ??
                 document.extractedTextPreview ??
@@ -219,7 +218,7 @@ export function DocPreviewDrawer({
         <div className="flex gap-2 border-t border-border px-5 py-3.5">
           <button
             onClick={() => onReindex(document)}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2.5 text-[13px] font-semibold text-white"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2.5 text-[13px] font-semibold text-primary-foreground"
           >
             <RefreshCw size={14} /> Re-index
           </button>
@@ -229,7 +228,7 @@ export function DocPreviewDrawer({
             target="_blank"
             rel="noopener noreferrer"
             aria-disabled={!downloadUrl}
-            className={`flex items-center gap-1.5 rounded-lg border border-border bg-white px-4 py-2.5 text-[13px] text-foreground ${
+            className={`flex items-center gap-1.5 rounded-lg border border-border bg-card px-4 py-2.5 text-[13px] text-foreground ${
               downloadUrl ? "" : "pointer-events-none opacity-50"
             }`}
           >
@@ -237,7 +236,7 @@ export function DocPreviewDrawer({
           </a>
           <button
             onClick={() => onDelete(document)}
-            className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-600"
+            className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400"
             aria-label="Delete"
           >
             <Trash2 size={14} />

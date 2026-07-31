@@ -184,13 +184,13 @@ export default function DocumentsPage() {
           <>
             <button
               onClick={() => setShowNewCategory(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-border bg-white px-3.5 py-2 text-[13px] font-semibold text-foreground"
+              className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2 text-[13px] font-semibold text-foreground"
             >
               <Plus size={15} /> Add type
             </button>
             <button
               onClick={() => setUploadOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white"
+              className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
             >
               <Upload size={16} /> Upload
             </button>
@@ -214,7 +214,7 @@ export default function DocumentsPage() {
             full chip wall stacks 8 rows tall at 390px. */}
         <div className="md:hidden">
           <Select value={filter} onValueChange={setFilter}>
-            <SelectTrigger className="w-full bg-white">
+            <SelectTrigger className="w-full bg-card">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -236,8 +236,8 @@ export default function DocumentsPage() {
                 className={cn(
                   "rounded-full border px-3.5 py-1 text-[13px] transition-colors",
                   active
-                    ? "border-primary bg-violet-100 font-semibold text-primary"
-                    : "border-border bg-transparent text-muted-foreground hover:border-violet-200"
+                    ? "border-primary bg-primary/15 font-semibold text-primary"
+                    : "border-border bg-transparent text-muted-foreground hover:border-primary/25"
                 )}
               >
                 {t}
@@ -246,7 +246,7 @@ export default function DocumentsPage() {
           })}
           <button
             onClick={() => setShowNewCategory(true)}
-            className="flex items-center gap-1 rounded-full border border-dashed border-violet-200 bg-transparent px-3 py-1 text-[13px] text-primary"
+            className="flex items-center gap-1 rounded-full border border-dashed border-primary/25 bg-transparent px-3 py-1 text-[13px] text-primary"
           >
             <Plus size={12} /> Add type
           </button>

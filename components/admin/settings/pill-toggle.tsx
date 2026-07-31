@@ -25,7 +25,7 @@ export function PillToggle({
       disabled={disabled}
       className={cn(
         "relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors",
-        checked ? "bg-primary" : "bg-gray-300",
+        checked ? "bg-primary" : "bg-muted-foreground/30",
         disabled && "cursor-not-allowed opacity-50"
       )}
     >

@@ -9,12 +9,28 @@ import { DocTypeIcon } from "@/components/admin/doc-type-icon";
 import { colorsForType, type TypeColor } from "@/lib/doc-type-colors";
 import { cn } from "@/lib/utils";
 
-const STATUS_COLORS: Record<string, { bg: string; text: string; label: string }> =
+const STATUS_COLORS: Record<string, { className: string; label: string }> =
   {
-    ready: { bg: "#F0FDF4", text: "#15803D", label: "Indexed" },
-    processing: { bg: "#FFFBEB", text: "#B45309", label: "Processing" },
-    uploading: { bg: "#FFFBEB", text: "#B45309", label: "Uploading" },
-    error: { bg: "#FFF1F2", text: "#BE123C", label: "Error" },
+    ready: {
+      className:
+        "bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-400",
+      label: "Indexed",
+    },
+    processing: {
+      className:
+        "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
+      label: "Processing",
+    },
+    uploading: {
+      className:
+        "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
+      label: "Uploading",
+    },
+    error: {
+      className:
+        "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400",
+      label: "Error",
+    },
   };
 
 interface DocumentTableProps {
@@ -81,7 +97,7 @@ function TitleCell({
           }
         }}
         maxLength={160}
-        className="w-full rounded-md border border-violet-300 bg-white px-2 py-1 text-[13px] font-medium text-foreground outline-none focus-visible:border-primary"
+        className="w-full rounded-md border border-primary/25 bg-card px-2 py-1 text-[13px] font-medium text-foreground outline-none focus-visible:border-primary"
       />
     );
   }
@@ -120,7 +136,7 @@ export function DocumentTable({
 }: DocumentTableProps) {
   if (documents === undefined) {
     return (
-      <div className="overflow-hidden rounded-xl border border-border bg-white">
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="space-y-2 p-4">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-10 w-full" />
@@ -132,7 +148,7 @@ export function DocumentTable({
 
   if (documents.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-white py-16 text-center">
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card py-16 text-center">
         <FileText className="mb-4 size-12 text-muted-foreground" />
         <h3 className="text-lg font-bold">No documents yet</h3>
         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
@@ -145,7 +161,7 @@ export function DocumentTable({
   const allSelected = documents.every((d) => selected.has(d._id));
 
   return (
-    <div className="scroll-shadow-x rounded-xl border border-border bg-white">
+    <div className="scroll-shadow-x rounded-xl border border-border bg-card">
       <table className="w-full min-w-[720px] border-collapse">
         <thead>
           <tr className="bg-muted/60">
@@ -182,7 +198,7 @@ export function DocumentTable({
                 className={cn(
                   "transition-colors",
                   i < documents.length - 1 && "border-b border-border/40",
-                  isSelected ? "bg-violet-50" : "hover:bg-muted/50"
+                  isSelected ? "bg-accent" : "hover:bg-muted/50"
                 )}
               >
                 <td className="py-2.5 pl-[18px] pr-3.5">
@@ -231,8 +247,10 @@ export function DocumentTable({
                 </td>
                 <td className="px-3.5 py-2.5">
                   <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                    style={{ background: sc.bg, color: sc.text }}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                      sc.className
+                    )}
                   >
                     <span
                       className="h-[5px] w-[5px] rounded-full"
@@ -245,14 +263,14 @@ export function DocumentTable({
                   <div className="flex gap-1.5">
                     <button
                       onClick={() => onPreviewRequest(doc)}
-                      className="rounded-md border border-border bg-white px-2 py-1 text-muted-foreground hover:text-foreground"
+                      className="rounded-md border border-border bg-card px-2 py-1 text-muted-foreground hover:text-foreground"
                       aria-label="Preview"
                     >
                       <Eye size={14} />
                     </button>
                     <button
                       onClick={() => onDeleteRequest(doc)}
-                      className="rounded-md border border-border bg-white px-2 py-1 text-muted-foreground hover:text-red-600"
+                      className="rounded-md border border-border bg-card px-2 py-1 text-muted-foreground hover:text-red-600 dark:hover:text-red-400"
                       aria-label="Delete"
                     >
                       <Trash2 size={14} />

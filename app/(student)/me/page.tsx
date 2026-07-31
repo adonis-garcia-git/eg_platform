@@ -61,7 +61,7 @@ export default function MyProgressPage() {
           </p>
           <Link
             href="/"
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90"
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
           >
             Start a chat
           </Link>

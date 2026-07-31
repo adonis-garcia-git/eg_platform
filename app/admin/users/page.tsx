@@ -50,8 +50,8 @@ const ROLE_BADGE: Record<
     Icon: Shield,
   },
   superadmin: {
-    bg: "#FEF3C7",
-    text: "#B45309",
+    bg: "light-dark(#FEF3C7, color-mix(in srgb, #F59E0B 12%, transparent))",
+    text: "light-dark(#B45309, #FBBF24)",
     label: "Superadmin",
     Icon: ShieldCheck,
   },
@@ -185,8 +185,8 @@ export default function UsersPage() {
                 className={cn(
                   "rounded-full border px-3.5 py-1 text-[13px] transition-colors",
                   active
-                    ? "border-primary bg-violet-100 font-semibold text-primary"
-                    : "border-border bg-transparent text-muted-foreground hover:border-violet-200"
+                    ? "border-primary bg-primary/15 font-semibold text-primary"
+                    : "border-border bg-transparent text-muted-foreground hover:border-primary/25"
                 )}
               >
                 {label}
@@ -195,7 +195,7 @@ export default function UsersPage() {
           })}
         </div>
 
-        <div className="scroll-shadow-x rounded-xl border border-border bg-white">
+        <div className="scroll-shadow-x rounded-xl border border-border bg-card">
           {users === undefined ? (
             <div className="space-y-2 p-4">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -241,7 +241,7 @@ export default function UsersPage() {
                     >
                       <td className="px-3.5 py-3">
                         <div className="flex items-center gap-2.5">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-100 text-primary">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
                             <UserIcon size={14} />
                           </div>
                           <div className="min-w-0">
@@ -269,7 +269,7 @@ export default function UsersPage() {
                             {badge.label}
                           </span>
                           {u.banned && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-400">
                               <Ban size={10} />
                               Banned
                             </span>
@@ -299,7 +299,7 @@ export default function UsersPage() {
                                 handleSetRole(u, e.target.value as Role)
                               }
                               disabled={isPending}
-                              className="cursor-pointer rounded-md border border-border bg-white px-2 py-1 text-[12px] font-semibold text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                              className="cursor-pointer rounded-md border border-border bg-card px-2 py-1 text-[12px] font-semibold text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <option value="student">Student</option>
                               <option value="admin">Admin</option>
@@ -309,7 +309,7 @@ export default function UsersPage() {
                                 onClick={() =>
                                   setConfirm({ kind: "unban", user: u })
                                 }
-                                className="flex items-center gap-1 rounded-md border border-border bg-white px-2 py-1 text-[12px] font-semibold text-foreground hover:border-primary"
+                                className="flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[12px] font-semibold text-foreground hover:border-primary"
                                 title="Unban user"
                               >
                                 <Undo2 size={12} />
@@ -320,7 +320,7 @@ export default function UsersPage() {
                                 onClick={() =>
                                   setConfirm({ kind: "ban", user: u })
                                 }
-                                className="flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[12px] font-semibold text-amber-700 hover:border-amber-400"
+                                className="flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[12px] font-semibold text-amber-700 hover:border-amber-400 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:border-amber-400"
                                 title="Ban user"
                               >
                                 <Ban size={12} />
@@ -331,7 +331,7 @@ export default function UsersPage() {
                               onClick={() =>
                                 setConfirm({ kind: "delete", user: u })
                               }
-                              className="flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[12px] font-semibold text-red-600 hover:border-red-400"
+                              className="flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[12px] font-semibold text-red-600 hover:border-red-400 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400 dark:hover:border-red-400"
                               title="Delete user"
                             >
                               <Trash2 size={12} />
@@ -353,7 +353,7 @@ export default function UsersPage() {
           )}
         </div>
 
-        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800">
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
           {canMutate ? (
             <>
               Role changes apply to <strong>both Clerk and Convex</strong>{" "}
@@ -402,9 +402,9 @@ export default function UsersPage() {
                   disabled={confirmBusy}
                   className={cn(
                     confirm.kind === "delete" &&
-                      "bg-red-600 hover:bg-red-700",
+                      "bg-red-600 text-white hover:bg-red-700",
                     confirm.kind === "ban" &&
-                      "bg-amber-600 hover:bg-amber-700"
+                      "bg-amber-600 text-white hover:bg-amber-700"
                   )}
                 >
                   {confirmBusy && (

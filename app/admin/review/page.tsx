@@ -149,8 +149,8 @@ export default function QueryReviewPage() {
       />
 
       <div className="flex flex-1 overflow-hidden">
-        <div className="flex w-[360px] shrink-0 flex-col border-r border-border bg-white">
-          <div className="flex gap-1.5 border-b border-[#F3F4F6] px-4 py-3">
+        <div className="flex w-[360px] shrink-0 flex-col border-r border-border bg-card">
+          <div className="flex gap-1.5 border-b border-border px-4 py-3">
             {FILTERS.map((f) => {
               const active = filter === f.value;
               return (
@@ -160,7 +160,7 @@ export default function QueryReviewPage() {
                   className={cn(
                     "flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
                     active
-                      ? "border-primary bg-violet-100 font-bold text-primary"
+                      ? "border-primary bg-primary/15 font-bold text-primary"
                       : "border-border bg-transparent text-muted-foreground"
                   )}
                 >
@@ -169,8 +169,8 @@ export default function QueryReviewPage() {
                     className={cn(
                       "rounded-full px-1.5 text-[11px] font-bold",
                       active
-                        ? "bg-primary text-white"
-                        : "bg-gray-100 text-muted-foreground"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground"
                     )}
                   >
                     {counts[f.value]}
@@ -200,10 +200,10 @@ export default function QueryReviewPage() {
                   key={q._id}
                   onClick={() => setSelectedId(q._id)}
                   className={cn(
-                    "block w-full border-b border-[#F9FAFB] border-l-[3px] px-[18px] py-3.5 text-left transition-colors",
+                    "block w-full border-b border-border border-l-[3px] px-[18px] py-3.5 text-left transition-colors",
                     isSelected
-                      ? "border-l-primary bg-violet-50"
-                      : "border-l-transparent hover:bg-gray-50"
+                      ? "border-l-primary bg-accent"
+                      : "border-l-transparent hover:bg-muted"
                   )}
                 >
                   <div className="mb-1.5 flex items-start justify-between gap-2">
@@ -211,26 +211,26 @@ export default function QueryReviewPage() {
                       {q.question}
                     </span>
                     {q.status === "needs_review" && (
-                      <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                      <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-500/10 dark:text-red-400">
                         Review
                       </span>
                     )}
                     {q.status === "corrected" && (
-                      <span className="shrink-0 rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold text-green-700">
+                      <span className="shrink-0 rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-bold text-green-700 dark:bg-green-500/10 dark:text-green-400">
                         Fixed
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
                     {q.avgConfidence < 0.5 && (
-                      <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                      <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
                         Low confidence
                       </span>
                     )}
                     <span className="text-[11px] text-muted-foreground">
                       Asked {q.timesAsked}×
                     </span>
-                    <span className="ml-auto text-[11px] text-gray-400">
+                    <span className="ml-auto text-[11px] text-muted-foreground/70">
                       {new Date(q.lastAsked).toLocaleDateString()}
                     </span>
                   </div>
@@ -242,21 +242,21 @@ export default function QueryReviewPage() {
 
         {selected ? (
           <div className="flex flex-1 flex-col overflow-y-auto">
-            <div className="border-b border-border bg-[#FAFAFA] px-7 py-5">
+            <div className="border-b border-border bg-muted px-7 py-5">
               <div className="mb-2.5 text-base font-bold text-foreground">
                 {selected.question}
               </div>
               <div className="flex flex-wrap gap-2">
-                <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-semibold text-gray-700">
+                <span className="rounded-full bg-muted-foreground/15 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
                   Asked {selected.timesAsked}×
                 </span>
                 {selected.avgConfidence < 0.5 && (
-                  <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                  <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
                     Avg confidence {selected.avgConfidence.toFixed(2)}
                   </span>
                 )}
                 {selected.status === "corrected" && (
-                  <span className="rounded-full bg-green-50 px-2.5 py-0.5 text-[11px] font-semibold text-green-700">
+                  <span className="rounded-full bg-green-50 px-2.5 py-0.5 text-[11px] font-semibold text-green-700 dark:bg-green-500/10 dark:text-green-400">
                     Correction saved
                   </span>
                 )}
@@ -275,7 +275,7 @@ export default function QueryReviewPage() {
                   onChange={(e) => setDraft(e.target.value)}
                   rows={6}
                   placeholder="Write the correct answer here. This will be saved as high-priority context for similar questions."
-                  className="w-full resize-y rounded-lg border-[1.5px] border-violet-200 px-4 py-3.5 text-sm leading-[1.65] text-foreground outline-none focus:border-primary"
+                  className="w-full resize-y rounded-lg border-[1.5px] border-primary/25 bg-card px-4 py-3.5 text-sm leading-[1.65] text-foreground outline-none focus:border-primary"
                 />
               </div>
 
@@ -293,8 +293,8 @@ export default function QueryReviewPage() {
                         className={cn(
                           "rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
                           active
-                            ? "border-primary bg-violet-100 text-primary"
-                            : "border-border bg-gray-50 text-muted-foreground"
+                            ? "border-primary bg-primary/15 text-primary"
+                            : "border-border bg-muted text-muted-foreground"
                         )}
                       >
                         {active ? "✓ " : ""}
@@ -305,7 +305,7 @@ export default function QueryReviewPage() {
                 </div>
               </div>
 
-              <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800">
+              <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
                 💡 Corrections are stored as high-confidence context and will
                 be prioritized in future retrievals for similar questions.
               </div>
@@ -315,8 +315,10 @@ export default function QueryReviewPage() {
                   onClick={handleSave}
                   disabled={saving || !draft.trim()}
                   className={cn(
-                    "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                    savedFlash ? "bg-green-600" : "bg-primary"
+                    "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                    savedFlash
+                      ? "bg-green-600 text-white"
+                      : "bg-primary text-primary-foreground"
                   )}
                 >
                   {savedFlash ? (
@@ -332,7 +334,7 @@ export default function QueryReviewPage() {
                 </button>
                 <button
                   onClick={handleDismiss}
-                  className="rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-semibold text-muted-foreground"
+                  className="rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold text-muted-foreground"
                 >
                   Dismiss
                 </button>
@@ -341,7 +343,7 @@ export default function QueryReviewPage() {
           </div>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
               <FileText size={24} />
             </div>
             <div className="text-sm">Select a query to review</div>

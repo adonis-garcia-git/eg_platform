@@ -87,7 +87,7 @@ function StageIndicator({ status }: { status: StatusPart["data"] }) {
         : "Writing your answer"
       : "Searching course materials";
   return (
-    <span className="inline-flex items-center gap-2 text-[13px] font-medium text-violet-700">
+    <span className="inline-flex items-center gap-2 text-[13px] font-medium text-primary">
       {label}
       <span className="flex items-center gap-1">
         {[0, 150, 300].map((delay) => (
@@ -119,8 +119,8 @@ function CitationMarker({
       className={cn(
         "mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border px-1 align-super text-[10px] font-semibold transition-colors",
         verified === false
-          ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100"
-          : "border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100"
+          ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
+          : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
       )}
     >
       {index}
@@ -174,7 +174,7 @@ export function ChatMessage({
     const userText = joinTextParts(message);
     return (
       <div className="flex w-full justify-end">
-        <div className="w-fit max-w-[80%] rounded-[12px_12px_4px_12px] bg-primary px-4 py-2.5 text-[15px] leading-relaxed text-white">
+        <div className="w-fit max-w-[80%] rounded-[12px_12px_4px_12px] bg-primary px-4 py-2.5 text-[15px] leading-relaxed text-primary-foreground">
           <p className="whitespace-pre-wrap break-words">{userText}</p>
         </div>
       </div>
@@ -311,7 +311,7 @@ export function ChatMessage({
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-2.5">
         <EggbertLogo size={32} />
-        <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-white px-[18px] py-3.5 text-[15px] leading-relaxed">
+        <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-card px-[18px] py-3.5 text-[15px] leading-relaxed">
           {!text && liveStage && <StageIndicator status={liveStage} />}
 
           <div className="answer-md">
@@ -394,15 +394,15 @@ export function ChatMessage({
           {verification && (
             <div className="mt-2">
               {verification.pending ? (
-                <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
+                <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
                   <Check size={11} /> Verifying citations…
                 </span>
               ) : verification.verified ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
                   <Check size={11} /> Citations verified
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
                   <AlertTriangle size={11} /> {verification.unsupported} citation
                   {(verification.unsupported ?? 0) === 1 ? "" : "s"} couldn&apos;t
                   be verified
@@ -420,7 +420,7 @@ export function ChatMessage({
               key={suggestion}
               variant="outline"
               size="sm"
-              className="h-auto rounded-full border-violet-200 px-3 py-1 text-xs text-muted-foreground hover:border-primary hover:text-primary"
+              className="h-auto rounded-full border-primary/25 bg-primary/5 px-3 py-1 text-xs text-accent-foreground hover:border-primary hover:bg-primary/10 hover:text-primary"
               onClick={() => onSuggestionClick(suggestion)}
             >
               {suggestion}

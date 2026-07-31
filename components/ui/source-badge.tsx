@@ -48,10 +48,10 @@ export function SourceBadge({
         "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold transition-all",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1",
         active
-          ? "border-violet-500 bg-violet-100 text-violet-700"
-          : "border-violet-200 bg-violet-50 text-violet-700",
+          ? "border-primary/60 bg-primary/20 text-primary"
+          : "border-primary/25 bg-primary/10 text-primary",
         interactive
-          ? "cursor-pointer hover:border-violet-400 hover:bg-violet-100"
+          ? "cursor-pointer hover:border-primary/50 hover:bg-primary/20"
           : "cursor-default"
       )}
     >
@@ -64,7 +64,7 @@ export function SourceBadge({
         {cleanDocumentTitle(documentTitle)}
       </span>
       {count !== undefined && count > 1 && (
-        <span className="rounded-full bg-violet-200/70 px-1 text-[10px] font-semibold">
+        <span className="rounded-full bg-primary/20 px-1 text-[10px] font-semibold">
           ×{count}
         </span>
       )}

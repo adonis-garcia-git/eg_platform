@@ -191,8 +191,11 @@ function SourceCard({ source }: { source: SourceBadgeData }) {
         openLink ? "elev-raise cursor-pointer" : "cursor-default"
       )}
     >
-      {/* 16:9 crop cap — tall page thumbs crop from the top instead of
-          stretching the card; shimmer holds the space while they load. */}
+      {/* Fixed 16:9 crop that always spans the card's full width. Every
+          preview branch is absolutely positioned so a tall PDF page or
+          portrait slide can never stretch the card — the box height is the
+          aspect ratio, and the image fills it (cropping from the top, the
+          meaningful part of a page/slide) with no letterboxing or dead space. */}
       <div className="relative aspect-video w-full overflow-hidden border-b border-border bg-muted/30">
         {driveThumbnailUrl ? (
           <>
@@ -206,19 +209,20 @@ function SourceCard({ source }: { source: SourceBadgeData }) {
               referrerPolicy="no-referrer"
               onLoad={() => setThumbLoaded(true)}
               className={cn(
-                "h-full w-full object-cover object-top transition-opacity duration-300 motion-reduce:transition-none",
+                "absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-300 motion-reduce:transition-none",
                 thumbLoaded ? "opacity-100" : "opacity-0"
               )}
             />
           </>
         ) : isPdf && source.storageUrl ? (
-          <PdfThumbnail
-            url={source.storageUrl}
-            pageNumber={1}
-            width={344}
-          />
+          // The rendered page canvas is forced to the container's full width
+          // (any panel width) and its overflow is clipped, so a portrait page
+          // fills the crop from the top instead of ballooning the card.
+          <div className="absolute inset-0 overflow-hidden [&_.react-pdf__Page]:!w-full [&_canvas]:!h-auto [&_canvas]:!w-full">
+            <PdfThumbnail url={source.storageUrl} pageNumber={1} width={600} />
+          </div>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-1.5 px-4 text-muted-foreground">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 px-4 text-muted-foreground">
             <FileText size={24} aria-hidden />
             <p className="text-[11px]">No preview</p>
           </div>

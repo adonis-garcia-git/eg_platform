@@ -58,6 +58,7 @@ components/
 
 ```bash
 npm run dev              # Start Next.js + Convex dev servers
+npx next dev --turbopack -p <port>  # Next alone; MUST pass --turbopack: webpack dev breaks pdfjs-dist v5 ("Object.defineProperty called on non-object"), which error-boundaries every chat page
 npx convex dev           # Convex dev server (runs alongside Next.js)
 npx convex deploy        # Deploy Convex to production
 npm run build            # Production build
@@ -100,7 +101,8 @@ npm run typecheck        # TypeScript strict check
 - Neutrals are violet-tinted (border `#E5E1EA`, text `#1A1523`/`#6B6478`)
 - Font: DM Sans (mono: DM Mono), 16px base, 1.6 line-height
 - Tokens live in `app/globals.css`; components use tokens/Tailwind palette utilities, never raw hex
-- Dark mode support from launch via `prefers-color-scheme`
+- Dark mode is real: `.dark` token block in `app/globals.css` (violet-tinted dark neutrals), toggle in the TopBar, `color-scheme` set per theme. Semantic tokens flip; the purple shell (`bg-sidebar`, `bg-nyu-violet`) stays violet in both themes. Pair `bg-primary` with `text-primary-foreground` (primary is a light violet in dark). Inline style color maps use CSS `light-dark()`.
+- Chart styling comes only from `components/admin/chart-theme.tsx` (violet categorical ramp + shared axis/tooltip). Numerals render in `foreground`; color is reserved for semantic deltas/status.
 - Mobile-first responsive design; below `lg` navigation is the sheet drawer in the top bar, below `md` sources render as a bottom sheet
 
 ## External Docs Lookup — Use Nia First

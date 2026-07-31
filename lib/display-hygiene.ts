@@ -84,7 +84,11 @@ const TITLECASE_MINOR_WORDS = new Set([
  * existing acronyms like "EG" are preserved).
  */
 export function humanizeClusterLabel(raw: string): string {
-  const text = raw.replace(/\s+/g, " ").trim().replace(/[.?!,;:]+$/, "");
+  const text = raw
+    .replace(/^[\s#>*\-•]+/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.?!,;:]+$/, "");
   if (!text) return raw;
   return text
     .split(" ")

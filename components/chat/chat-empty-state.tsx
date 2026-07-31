@@ -1,5 +1,7 @@
 "use client";
 
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import { EggbertLogo } from "@/components/ui/eggbert-logo";
 // Shared with the semantic-cache pre-warm (app/api/prewarm) so these exact
 // questions are always answered from cache.
@@ -10,6 +12,8 @@ interface ChatEmptyStateProps {
 }
 
 export function ChatEmptyState({ onSuggestionClick }: ChatEmptyStateProps) {
+  const course = useQuery(api.courses.getActive);
+
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-8 py-10 text-center">
       <EggbertLogo size={72} />
@@ -17,8 +21,8 @@ export function ChatEmptyState({ onSuggestionClick }: ChatEmptyStateProps) {
         Hi, I&apos;m Eggbert!
       </h2>
       <p className="mt-2 max-w-sm text-[15px] leading-relaxed text-muted-foreground">
-        Your AI assistant for EG 1004. Ask me anything about labs, grading,
-        lectures, or your semester project.
+        Your AI assistant for {course?.code ?? "your course"}. Ask me anything
+        about labs, grading, lectures, or your semester project.
       </p>
       <p className="mt-1 text-[13px] font-medium text-primary">
         Every answer is cited from official course materials.

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { Sparkles, MessageCircle, AlertTriangle, Clock } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { api } from "@/convex/_generated/api";
@@ -16,13 +16,16 @@ function confidenceLabel(score: number): string {
 }
 
 export default function MyProgressPage() {
+  // Hard-loading /me races the Clerk→Convex token handshake — hold the
+  // authed profile query until Convex auth settles.
+  const { isLoading: authLoading } = useConvexAuth();
   const course = useQuery(api.courses.getActive);
   const profile = useQuery(
     api.studentProfiles.getMyProfile,
-    course ? { courseId: course._id } : "skip"
+    !authLoading && course ? { courseId: course._id } : "skip"
   );
 
-  const loading = course === undefined || profile === undefined;
+  const loading = authLoading || course === undefined || profile === undefined;
 
   return (
     <div className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-6 py-10">

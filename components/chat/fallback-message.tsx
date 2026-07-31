@@ -1,13 +1,19 @@
+"use client";
+
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import { EggbertLogo } from "@/components/ui/eggbert-logo";
 
 export function FallbackMessage() {
+  const course = useQuery(api.courses.getActive);
+
   return (
     <div className="flex items-start gap-2.5">
-      <EggbertLogo size={28} bg="#9CA3AF" />
+      <EggbertLogo size={32} bg="#9CA3AF" />
       <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-gray-50 px-[18px] py-3.5">
         <p className="mb-3 text-[15px] leading-relaxed text-foreground">
           I wasn&apos;t able to find a confident answer to that in the uploaded
-          EG 1004 course materials.
+          {course?.code ?? "course"} materials.
         </p>
         <ul className="flex flex-col gap-1.5">
           {[

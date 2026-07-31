@@ -15,6 +15,7 @@ import { AlertTriangle, ChevronLeft, FileText, ThumbsDown, ThumbsUp } from "luci
 import type { UIMessage } from "ai";
 import type { Id } from "@/convex/_generated/dataModel";
 import { deriveInstantTitle } from "@/lib/utils";
+import { messagesSignature } from "@/lib/chat/history-sync";
 
 export function ChatInterface() {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -211,7 +212,14 @@ export function ChatInterface() {
           parts,
         };
       });
-      setMessages(uiMessages);
+      // Only write when the rebuild would actually change what's rendered.
+      // Without this guard an empty conversation (convex=[] and useChat=[])
+      // rebuilds to [] and setMessages([]) hands React a fresh array every
+      // render; since `messages` is a dependency, the effect retriggers
+      // itself into "Maximum update depth exceeded". See messagesSignature.
+      if (messagesSignature(uiMessages) !== messagesSignature(messages)) {
+        setMessages(uiMessages);
+      }
       if (!historyLoaded) setHistoryLoaded(true);
       return;
     }

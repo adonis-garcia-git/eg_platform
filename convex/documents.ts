@@ -8,6 +8,7 @@ import {
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { requireAdmin } from "./authHelpers";
+import { cleanDocumentTitle } from "../lib/display-hygiene";
 
 // ── Public Queries ────────────────────────────────────────────
 
@@ -83,7 +84,7 @@ export const create = mutation({
     const now = Date.now();
     const documentId = await ctx.db.insert("documents", {
       courseId: args.courseId,
-      title: args.title,
+      title: cleanDocumentTitle(args.title),
       fileName: args.fileName,
       fileType: args.fileType,
       storageId: args.storageId,
@@ -220,6 +221,28 @@ export const setCategory = mutation({
     if (!doc) throw new Error("Document not found");
     await ctx.db.patch(args.documentId, {
       category: args.category ?? undefined,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/**
+ * Edit a document's display title. Search joins titles from this table at
+ * query time, so the rename propagates to future chat citations too.
+ */
+export const rename = mutation({
+  args: {
+    documentId: v.id("documents"),
+    title: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const doc = await ctx.db.get(args.documentId);
+    if (!doc) throw new Error("Document not found");
+    const title = cleanDocumentTitle(args.title);
+    if (!title) throw new Error("Title cannot be empty");
+    await ctx.db.patch(args.documentId, {
+      title,
       updatedAt: Date.now(),
     });
   },
@@ -391,7 +414,7 @@ export const createFromDrive = mutation({
       }
 
       await ctx.db.patch(existing._id, {
-        title: args.title,
+        title: cleanDocumentTitle(args.title),
         fileName: args.fileName,
         fileType: args.fileType,
         storageId: args.storageId,
@@ -423,7 +446,7 @@ export const createFromDrive = mutation({
     // New document
     const documentId = await ctx.db.insert("documents", {
       courseId: args.courseId,
-      title: args.title,
+      title: cleanDocumentTitle(args.title),
       fileName: args.fileName,
       fileType: args.fileType,
       storageId: args.storageId,

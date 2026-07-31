@@ -20,7 +20,7 @@ export function ChatEmptyState({ onSuggestionClick }: ChatEmptyStateProps) {
         Your AI assistant for EG 1004. Ask me anything about labs, grading,
         lectures, or your semester project.
       </p>
-      <p className="mt-1 text-[13px] text-violet-300">
+      <p className="mt-1 text-[13px] font-medium text-primary">
         Every answer is cited from official course materials.
       </p>
       <div className="mt-8 grid w-full max-w-lg grid-cols-1 gap-2.5 sm:grid-cols-2">

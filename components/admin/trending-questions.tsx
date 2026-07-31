@@ -3,6 +3,7 @@
 import { HelpCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { humanizeClusterLabel } from "@/lib/display-hygiene";
 
 interface TrendingQuestionsProps {
   data: Array<{ _id: string; label: string; count: number; barPercent: number }> | undefined;
@@ -64,7 +65,9 @@ export function TrendingQuestions({ data }: TrendingQuestionsProps) {
               <span className="text-muted-foreground w-5 text-right text-sm">
                 {index + 1}
               </span>
-              <span className="flex-1 truncate text-sm">{item.label}</span>
+              <span className="flex-1 truncate text-sm">
+                {humanizeClusterLabel(item.label)}
+              </span>
               <div className="w-24">
                 <div className="bg-muted h-2 rounded-full">
                   <div

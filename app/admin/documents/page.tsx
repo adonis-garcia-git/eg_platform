@@ -41,6 +41,7 @@ export default function DocumentsPage() {
   );
 
   const retryProcessing = useMutation(api.documents.retryProcessing);
+  const renameMutation = useMutation(api.documents.rename);
   const setCategoryMutation = useMutation(api.documents.setCategory);
   const addCategoryMutation = useMutation(api.documentCategories.add);
 
@@ -259,6 +260,17 @@ export default function DocumentsPage() {
           customColors={customColors}
           onPreviewRequest={setPreviewDoc}
           onDeleteRequest={setDeleteDoc}
+          onRename={async (doc, title) => {
+            try {
+              await renameMutation({ documentId: doc._id, title });
+              toast.success("Document renamed");
+            } catch (err) {
+              toast.error(
+                err instanceof Error ? err.message : "Failed to rename"
+              );
+              throw err;
+            }
+          }}
         />
       </div>
 

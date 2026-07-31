@@ -1,4 +1,5 @@
 import { internalMutation } from "./_generated/server";
+import { cleanDocumentTitle } from "../lib/display-hygiene";
 
 const FOLLOW_UP_REGEX = /\nFOLLOW_UP_SUGGESTIONS:\s*(.+)$/;
 
@@ -35,6 +36,33 @@ export const stripFollowUpsFromHistory = internalMutation({
       if (cleanedContent === msg.content) continue;
 
       await ctx.db.patch(msg._id, { content: cleanedContent });
+      cleaned++;
+    }
+
+    return { scanned, cleaned };
+  },
+});
+
+/**
+ * One-shot cleanup for document titles that still wear their filenames
+ * ("Safety Guidelines_", "Lecture 10_ …"). New uploads are cleaned on
+ * ingest; this fixes rows written before that existed. Idempotent.
+ *
+ * Run with:
+ *   npx convex run migrations:cleanDocumentTitles
+ */
+export const cleanDocumentTitles = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const documents = await ctx.db.query("documents").collect();
+    let scanned = 0;
+    let cleaned = 0;
+
+    for (const doc of documents) {
+      scanned++;
+      const next = cleanDocumentTitle(doc.title);
+      if (!next || next === doc.title) continue;
+      await ctx.db.patch(doc._id, { title: next });
       cleaned++;
     }
 

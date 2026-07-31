@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/lib/use-is-mobile";
+import { cleanDocumentTitle, cleanSnippet } from "@/lib/display-hygiene";
 import type { SourceBadgeData } from "@/components/ui/source-badge";
 
 const PdfThumbnail = dynamic(() => import("./pdf-thumbnail"), {
@@ -160,7 +161,7 @@ function SourceCard({ source }: { source: SourceBadgeData }) {
       <div className="flex flex-col gap-1 px-3.5 py-3">
         <div className="flex items-start justify-between gap-2">
           <p className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">
-            {source.documentTitle}
+            {cleanDocumentTitle(source.documentTitle)}
           </p>
           {openLink && (
             <ExternalLink
@@ -176,7 +177,7 @@ function SourceCard({ source }: { source: SourceBadgeData }) {
         )}
         {source.snippet && (
           <p className="mt-1 line-clamp-2 text-[11px] italic leading-snug text-muted-foreground">
-            “{source.snippet}”
+            “{cleanSnippet(source.snippet)}”
           </p>
         )}
       </div>

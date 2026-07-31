@@ -5,6 +5,7 @@ import { Users, AlertTriangle, ThumbsDown } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { AdminHeader } from "@/components/admin/admin-header";
 import { Skeleton } from "@/components/ui/skeleton";
+import { humanizeClusterLabel } from "@/lib/display-hygiene";
 
 export default function WeakSpotsPage() {
   const course = useQuery(api.courses.getActive);
@@ -67,7 +68,7 @@ export default function WeakSpotsPage() {
                       >
                         <td className="px-4 py-3">
                           <div className="font-medium text-foreground">
-                            {t.topicLabel}
+                            {humanizeClusterLabel(t.topicLabel)}
                           </div>
                           <div className="mt-1 h-1.5 w-40 overflow-hidden rounded-full bg-muted">
                             <div

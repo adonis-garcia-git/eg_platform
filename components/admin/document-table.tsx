@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { format, formatDistanceToNow } from "date-fns";
-import { Eye, FileText, Trash2 } from "lucide-react";
+import { Eye, FileText, Pencil, Trash2 } from "lucide-react";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DocTypeIcon } from "@/components/admin/doc-type-icon";
@@ -24,6 +25,87 @@ interface DocumentTableProps {
   customColors?: Record<string, TypeColor>;
   onPreviewRequest: (doc: Doc<"documents">) => void;
   onDeleteRequest: (doc: Doc<"documents">) => void;
+  onRename: (doc: Doc<"documents">, title: string) => Promise<void>;
+}
+
+/** Document title with a hover pencil that switches to inline editing. */
+function TitleCell({
+  doc,
+  onPreview,
+  onRename,
+}: {
+  doc: Doc<"documents">;
+  onPreview: () => void;
+  onRename: (title: string) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(doc.title);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editing]);
+
+  async function commit() {
+    setEditing(false);
+    const next = draft.trim();
+    if (!next || next === doc.title) {
+      setDraft(doc.title);
+      return;
+    }
+    try {
+      await onRename(next);
+    } catch {
+      setDraft(doc.title);
+    }
+  }
+
+  if (editing) {
+    return (
+      <input
+        ref={inputRef}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void commit();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            setDraft(doc.title);
+            setEditing(false);
+          }
+        }}
+        maxLength={160}
+        className="w-full rounded-md border border-violet-300 bg-white px-2 py-1 text-[13px] font-medium text-foreground outline-none focus-visible:border-primary"
+      />
+    );
+  }
+
+  return (
+    <div className="group/title flex min-w-0 items-center gap-1.5">
+      <button
+        onClick={onPreview}
+        className="truncate text-left text-[13px] font-medium text-foreground hover:text-primary"
+      >
+        {doc.title}
+      </button>
+      <button
+        onClick={() => {
+          setDraft(doc.title);
+          setEditing(true);
+        }}
+        aria-label={`Rename ${doc.title}`}
+        className="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-primary group-hover/title:opacity-100 focus-visible:opacity-100"
+      >
+        <Pencil size={13} />
+      </button>
+    </div>
+  );
 }
 
 export function DocumentTable({
@@ -34,6 +116,7 @@ export function DocumentTable({
   customColors,
   onPreviewRequest,
   onDeleteRequest,
+  onRename,
 }: DocumentTableProps) {
   if (documents === undefined) {
     return (
@@ -119,12 +202,11 @@ export function DocumentTable({
                   />
                 </td>
                 <td className="max-w-[280px] px-3.5 py-2.5">
-                  <button
-                    onClick={() => onPreviewRequest(doc)}
-                    className="truncate text-left text-[13px] font-medium text-foreground hover:text-primary"
-                  >
-                    {doc.title}
-                  </button>
+                  <TitleCell
+                    doc={doc}
+                    onPreview={() => onPreviewRequest(doc)}
+                    onRename={(title) => onRename(doc, title)}
+                  />
                 </td>
                 <td className="px-3.5 py-2.5">
                   {doc.category ? (

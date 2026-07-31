@@ -1,4 +1,5 @@
 import { extractCitations } from "@/lib/rag/verifier";
+import { cleanSnippet } from "@/lib/display-hygiene";
 import type { RetrievedChunk } from "@/lib/rag/retriever";
 import type { Id } from "@/convex/_generated/dataModel";
 
@@ -23,7 +24,7 @@ export function buildIndexedSources(
     chunkId: chunk._id,
     documentId: chunk.documentId,
     documentTitle: chunk.documentTitle,
-    snippet: chunk.content.slice(0, 200),
+    snippet: cleanSnippet(chunk.content, 200),
     pageNumber: chunk.metadata.pageNumber,
     score: chunk._score,
     index: i + 1,

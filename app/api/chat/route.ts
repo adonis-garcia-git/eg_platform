@@ -36,6 +36,7 @@ import {
   parseFollowUpSuggestions,
   createFollowUpFilter,
 } from "@/lib/rag/followups";
+import { cleanSnippet } from "@/lib/display-hygiene";
 import {
   sanitizeAnswerText,
   sanitizeInline,
@@ -431,7 +432,7 @@ export async function POST(req: Request) {
         chunkId: c._id,
         documentId: c.documentId,
         documentTitle: c.documentTitle,
-        snippet: c.content.slice(0, 200),
+        snippet: cleanSnippet(c.content, 200),
         pageNumber: c.metadata.pageNumber,
         score: c._score,
         index: i + 1,

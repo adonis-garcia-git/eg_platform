@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { cleanDocumentTitle, cleanSnippet } from "@/lib/display-hygiene";
 import type { SourceBadgeData } from "@/components/ui/source-badge";
 
 const PdfThumbnail = dynamic(() => import("./pdf-thumbnail"), {
@@ -26,11 +27,6 @@ const PdfThumbnail = dynamic(() => import("./pdf-thumbnail"), {
 });
 
 const SNIPPET_MAX = 280;
-
-function truncate(text: string, max: number): string {
-  if (text.length <= max) return text;
-  return `${text.slice(0, max).trimEnd()}…`;
-}
 
 interface SourceDrawerProps {
   source: SourceBadgeData | null;
@@ -59,7 +55,12 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
     (source?.mimeType === "application/pdf" ||
       source?.mimeType === undefined);
   const openLink = source?.driveWebViewLink ?? storageUrl ?? null;
-  const snippet = source?.snippet ? truncate(source.snippet, SNIPPET_MAX) : null;
+  const snippet = source?.snippet
+    ? cleanSnippet(source.snippet, SNIPPET_MAX)
+    : null;
+  const displayTitle = source
+    ? cleanDocumentTitle(source.documentTitle)
+    : undefined;
 
   const handleOpenDocument = () => {
     if (!openLink) return;
@@ -75,9 +76,9 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
         <SheetHeader className="border-b border-border px-6 py-4">
           <SheetTitle
             className="line-clamp-2 text-base font-semibold text-foreground"
-            title={source?.documentTitle}
+            title={displayTitle}
           >
-            {source?.documentTitle ?? "Source"}
+            {displayTitle ?? "Source"}
           </SheetTitle>
           {source?.page !== undefined ? (
             <SheetDescription className="text-xs text-muted-foreground">
@@ -142,7 +143,7 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
 
           {/* Cited snippet */}
           {snippet && (
-            <blockquote className="mt-5 border-l-4 border-primary bg-primary/5 px-4 py-3 text-sm italic text-muted-foreground">
+            <blockquote className="mt-5 line-clamp-2 rounded-lg bg-primary/5 px-4 py-3 text-sm italic text-muted-foreground">
               {snippet}
             </blockquote>
           )}

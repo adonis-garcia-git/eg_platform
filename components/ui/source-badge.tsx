@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Check, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { cleanDocumentTitle } from "@/lib/display-hygiene";
 
 export interface SourceBadgeData {
   documentId: string;
@@ -23,6 +24,8 @@ export interface SourceBadgeData {
 interface SourceBadgeProps extends SourceBadgeData {
   active?: boolean;
   onClick?: () => void;
+  /** Number of citations of this document — renders a ×N badge when > 1. */
+  count?: number;
 }
 
 export function SourceBadge({
@@ -32,6 +35,7 @@ export function SourceBadge({
   verified,
   active,
   onClick,
+  count,
 }: SourceBadgeProps) {
   const interactive = typeof onClick === "function";
   return (
@@ -56,7 +60,14 @@ export function SourceBadge({
       ) : (
         <FileText size={11} />
       )}
-      <span className="max-w-[200px] truncate">{documentTitle}</span>
+      <span className="max-w-[200px] truncate">
+        {cleanDocumentTitle(documentTitle)}
+      </span>
+      {count !== undefined && count > 1 && (
+        <span className="rounded-full bg-violet-200/70 px-1 text-[10px] font-semibold">
+          ×{count}
+        </span>
+      )}
       {page !== undefined && <span className="opacity-60">p.{page}</span>}
       {verified === true && (
         <Check size={11} className="text-emerald-600" aria-label="verified" />

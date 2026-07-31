@@ -190,7 +190,7 @@ export function ChatMessage({
       <div className="flex flex-col gap-2">
         <FallbackMessage />
         {isPersistedMessage && (
-          <div className="pl-[38px]">
+          <div className="pl-[42px]">
             <FeedbackButtons
               messageId={message.id as Id<"messages">}
               conversationId={conversationId}
@@ -224,11 +224,55 @@ export function ChatMessage({
     if (s.index !== undefined) sourceByIndex.set(s.index, s);
   }
 
-  // Turn [n] markers into links the markdown renderer hands to CitationMarker.
-  // Only convert markers that have a matching source.
-  const renderedText = text.replace(/\[(\d+)\]/g, (m, n: string) =>
-    sourceByIndex.has(Number(n)) ? `[${n}](#cite-${n})` : m
-  );
+  // One user-facing numbering: sources group per document (in order of
+  // first citation) and each document gets one contiguous display number.
+  // Chunk-level [n] markers keep their original number only inside the
+  // #cite- href (so a click still opens the exact cited passage) while the
+  // visible marker shows the document's display number — after the
+  // verification pass drops unverified citations, the numbering the student
+  // sees stays gapless and matches the chips below.
+  type DocGroup = {
+    key: string;
+    displayIndex: number;
+    sources: SourceBadgeData[];
+    allVerified: boolean;
+    anyUnverified: boolean;
+  };
+  const docGroups: DocGroup[] = [];
+  const groupByKey = new Map<string, DocGroup>();
+  const displayIndexByOriginal = new Map<number, number>();
+  for (const s of sources) {
+    const key = s.documentId ?? s.documentTitle;
+    let group = groupByKey.get(key);
+    if (!group) {
+      group = {
+        key,
+        displayIndex: docGroups.length + 1,
+        sources: [],
+        allVerified: true,
+        anyUnverified: false,
+      };
+      docGroups.push(group);
+      groupByKey.set(key, group);
+    }
+    group.sources.push(s);
+    if (s.verified !== true) group.allVerified = false;
+    if (s.verified === false) group.anyUnverified = true;
+    if (s.index !== undefined) {
+      displayIndexByOriginal.set(s.index, group.displayIndex);
+    }
+  }
+
+  // Turn [n] markers into links the markdown renderer hands to
+  // CitationMarker. Markers with no surviving source are dropped (not left
+  // as dead "[4]" text), and adjacent markers that resolve to the same
+  // document collapse into one.
+  const renderedText = text
+    .replace(/\[(\d+)\]/g, (m, n: string) => {
+      const display = displayIndexByOriginal.get(Number(n));
+      return display !== undefined ? `[${display}](#cite-${n})` : "";
+    })
+    .replace(/(\[(\d+)\]\(#cite-\d+\))(?:\s*\[\2\]\(#cite-\d+\))+/g, "$1");
 
   // Verification summary: prefer the live stream part; fall back to persisted
   // metadata when a saved message is reloaded.
@@ -266,28 +310,8 @@ export function ChatMessage({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-2.5">
-        <EggbertLogo size={28} />
+        <EggbertLogo size={32} />
         <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-white px-[18px] py-3.5 text-[15px] leading-relaxed">
-          {verification && (
-            <div className="mb-2">
-              {verification.pending ? (
-                <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
-                  <Check size={11} /> Verifying citations…
-                </span>
-              ) : verification.verified ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                  <Check size={11} /> Citations verified
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-                  <AlertTriangle size={11} /> {verification.unsupported} citation
-                  {(verification.unsupported ?? 0) === 1 ? "" : "s"} couldn&apos;t
-                  be verified
-                </span>
-              )}
-            </div>
-          )}
-
           {!text && liveStage && <StageIndicator status={liveStage} />}
 
           <div className="answer-md">
@@ -303,11 +327,13 @@ export function ChatMessage({
                 ),
                 a: ({ href, children }) => {
                   if (typeof href === "string" && href.startsWith("#cite-")) {
-                    const idx = Number(href.slice(6));
-                    const src = sourceByIndex.get(idx);
+                    const originalIdx = Number(href.slice(6));
+                    const src = sourceByIndex.get(originalIdx);
+                    const display =
+                      displayIndexByOriginal.get(originalIdx) ?? originalIdx;
                     return (
                       <CitationMarker
-                        index={idx}
+                        index={display}
                         verified={src?.verified}
                         onClick={() => src && setOpenSource(src)}
                       />
@@ -330,30 +356,65 @@ export function ChatMessage({
             </ReactMarkdown>
           </div>
 
-          {sources.length > 0 && (
+          {docGroups.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {sources.map((s, i) => (
-                <SourceBadge
-                  key={`${s.documentId}-${s.index ?? s.page ?? i}`}
-                  documentId={s.documentId}
-                  documentTitle={s.documentTitle}
-                  page={s.page}
-                  snippet={s.snippet}
-                  driveWebViewLink={s.driveWebViewLink}
-                  driveFileId={s.driveFileId}
-                  mimeType={s.mimeType}
-                  index={s.index}
-                  verified={s.verified}
-                  onClick={() => setOpenSource(s)}
-                />
-              ))}
+              {docGroups.map((group) => {
+                const first = group.sources[0];
+                return (
+                  <span key={group.key} className="animate-fade-in-up">
+                    <SourceBadge
+                      documentId={first.documentId}
+                      documentTitle={first.documentTitle}
+                      page={group.sources.length === 1 ? first.page : undefined}
+                      snippet={first.snippet}
+                      driveWebViewLink={first.driveWebViewLink}
+                      driveFileId={first.driveFileId}
+                      mimeType={first.mimeType}
+                      index={hasIndexed ? group.displayIndex : undefined}
+                      count={group.sources.length}
+                      verified={
+                        hasIndexed
+                          ? group.anyUnverified
+                            ? false
+                            : group.allVerified
+                              ? true
+                              : undefined
+                          : undefined
+                      }
+                      onClick={() => setOpenSource(first)}
+                    />
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Verification note sits below the answer, next to the source
+              chips it describes — never as the answer's opening line. */}
+          {verification && (
+            <div className="mt-2">
+              {verification.pending ? (
+                <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
+                  <Check size={11} /> Verifying citations…
+                </span>
+              ) : verification.verified ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                  <Check size={11} /> Citations verified
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                  <AlertTriangle size={11} /> {verification.unsupported} citation
+                  {(verification.unsupported ?? 0) === 1 ? "" : "s"} couldn&apos;t
+                  be verified
+                </span>
+              )}
             </div>
           )}
         </div>
       </div>
 
       {suggestions.length > 0 && onSuggestionClick && (
-        <div className="flex flex-wrap gap-2 pl-[38px]">
+        <div className="flex flex-wrap gap-2 pl-[42px]">
           {suggestions.map((suggestion) => (
             <Button
               key={suggestion}
@@ -369,7 +430,7 @@ export function ChatMessage({
       )}
 
       {isPersistedMessage && (
-        <div className="pl-[38px]">
+        <div className="pl-[42px]">
           <FeedbackButtons
             messageId={message.id as Id<"messages">}
             conversationId={conversationId}

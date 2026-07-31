@@ -155,24 +155,22 @@ export default function SetupPage() {
   const allDone = pct === 100;
   const ringDashOffset = 2 * Math.PI * 38 * (1 - pct / 100);
 
+  // Numerals stay neutral — color is reserved for semantic deltas/status.
   const quickStats: Array<{
     label: string;
     value: string;
     sub: string;
-    color: string;
   }> = [
     {
       label: "Questions answered",
       value: ((documents ?? []).reduce((sum, d) => sum + d.chunkCount, 0) || 0)
         .toLocaleString(),
       sub: "indexed chunks",
-      color: "var(--primary)",
     },
     {
       label: "Flagged answers",
       value: (queue?.length ?? 0).toLocaleString(),
       sub: "awaiting review",
-      color: "light-dark(#F59E0B, #FBBF24)",
     },
     {
       label: "Positive feedback",
@@ -181,13 +179,11 @@ export default function SetupPage() {
           ? `${feedbackStats.satisfactionPercent}%`
           : "—",
       sub: "all time",
-      color: "light-dark(#16A34A, #4ADE80)",
     },
     {
       label: "Documents indexed",
       value: (documents ?? []).length.toLocaleString(),
       sub: `across ${new Set((documents ?? []).map((d) => d.category).filter(Boolean)).size} types`,
-      color: "light-dark(#1D4ED8, #60A5FA)",
     },
   ];
 
@@ -379,7 +375,7 @@ export default function SetupPage() {
               </div>
             ))}
 
-            <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3.5 text-[13px] leading-relaxed text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
+            <div className="rounded-lg border border-primary/20 bg-accent/60 px-4 py-3.5 text-[13px] leading-relaxed text-accent-foreground">
               <strong>Need help?</strong> Check the platform documentation or
               contact your NYU Tandon IT coordinator.
             </div>
@@ -407,10 +403,7 @@ export default function SetupPage() {
                         {stat.sub}
                       </div>
                     </div>
-                    <div
-                      className="font-mono text-[22px] font-extrabold"
-                      style={{ color: stat.color }}
-                    >
+                    <div className="text-[22px] font-extrabold tabular-nums text-foreground">
                       {stat.value}
                     </div>
                   </div>

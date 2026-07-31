@@ -353,7 +353,7 @@ export default function UsersPage() {
           )}
         </div>
 
-        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
+        <div className="rounded-lg border border-primary/20 bg-accent/60 px-4 py-3 text-[13px] leading-relaxed text-accent-foreground">
           {canMutate ? (
             <>
               Role changes apply to <strong>both Clerk and Convex</strong>{" "}

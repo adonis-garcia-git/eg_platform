@@ -9,9 +9,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import {
+  AXIS_TICK,
+  AXIS_LINE,
+  CHART_ANSWERED,
+  CHART_DEEMPHASIZED,
+  ChartTooltipFrame,
+} from "@/components/admin/chart-theme";
 
-const PEAK_FILL = "var(--chart-1)";
-const OFF_FILL = "#DDD6FE";
 const PEAK_START = 8;
 const PEAK_END = 17;
 
@@ -33,10 +38,10 @@ function CustomTooltip({
           ? "12 PM"
           : `${hour - 12} PM`;
   return (
-    <div className="rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs shadow">
+    <ChartTooltipFrame>
       <div className="font-semibold text-foreground">{hourLabel}</div>
       <div className="text-muted-foreground">{count} queries</div>
-    </div>
+    </ChartTooltipFrame>
   );
 }
 
@@ -50,12 +55,12 @@ export function HourlyChart({ data }: HourlyChartProps) {
     Array.from({ length: 24 }, (_, hour) => ({ hour, count: 0 }));
 
   return (
-    <div className="rounded-xl border border-border bg-white p-5">
+    <div className="rounded-xl border border-border bg-card p-5">
       <div className="mb-1 text-[15px] font-bold tracking-tight text-foreground">
         Queries by Hour of Day
       </div>
       <p className="mb-4 text-xs text-muted-foreground">
-        Average over last 7 days · Peak hours in purple
+        Average over last 7 days · Peak hours in violet
       </p>
       <div className="h-[180px] w-full">
         <ResponsiveContainer width="100%" height="100%">
@@ -66,8 +71,8 @@ export function HourlyChart({ data }: HourlyChartProps) {
             <XAxis
               dataKey="hour"
               tickLine={false}
-              axisLine={false}
-              tick={{ fontSize: 10, fill: "#6B7280" }}
+              axisLine={AXIS_LINE}
+              tick={AXIS_TICK}
               interval={1}
               tickFormatter={(h: number) => {
                 if (h === 0) return "12a";
@@ -77,14 +82,14 @@ export function HourlyChart({ data }: HourlyChartProps) {
             />
             <YAxis hide />
             <Tooltip content={<CustomTooltip />} cursor={{ fill: "transparent" }} />
-            <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+            <Bar dataKey="count" radius={[3, 3, 0, 0]} minPointSize={2}>
               {chartData.map((d) => {
                 const peak = d.hour >= PEAK_START && d.hour <= PEAK_END;
                 return (
                   <Cell
                     key={d.hour}
-                    fill={peak ? PEAK_FILL : OFF_FILL}
-                    fillOpacity={peak ? 0.85 : 0.55}
+                    fill={peak ? CHART_ANSWERED : CHART_DEEMPHASIZED}
+                    fillOpacity={peak ? 0.9 : 0.8}
                   />
                 );
               })}

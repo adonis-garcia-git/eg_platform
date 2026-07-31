@@ -16,7 +16,7 @@ export function StatCard({ label, value, delta, sub }: StatCardProps) {
   const down = delta !== undefined && delta < 0;
 
   return (
-    <div className="flex-1 rounded-xl border border-border bg-white p-[22px]">
+    <div className="flex-1 rounded-xl border border-border bg-card p-[22px]">
       <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
         {label}
       </div>
@@ -28,7 +28,9 @@ export function StatCard({ label, value, delta, sub }: StatCardProps) {
           <span
             className={cn(
               "font-semibold",
-              up ? "text-emerald-600" : "text-red-600"
+              up
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-red-600 dark:text-red-400"
             )}
           >
             {up ? "↑" : "↓"} {Math.abs(delta!)}%

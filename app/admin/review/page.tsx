@@ -211,7 +211,7 @@ export default function QueryReviewPage() {
                       {q.question}
                     </span>
                     {q.status === "needs_review" && (
-                      <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-500/10 dark:text-red-400">
+                      <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
                         Review
                       </span>
                     )}
@@ -305,7 +305,7 @@ export default function QueryReviewPage() {
                 </div>
               </div>
 
-              <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
+              <div className="rounded-lg border border-primary/20 bg-accent/60 px-4 py-3 text-[13px] leading-relaxed text-accent-foreground">
                 💡 Corrections are stored as high-confidence context and will
                 be prioritized in future retrievals for similar questions.
               </div>

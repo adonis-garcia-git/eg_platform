@@ -380,9 +380,15 @@ export function ChatInterface() {
   // Auto-open the panel whenever a new assistant message with sources lands.
   // Keying on the message ID (not the source list) means follow-ups that cite
   // the same documents still trigger a re-open — closing applies to the
-  // current answer only.
+  // current answer only. Desktop only: on small viewports the panel is a
+  // bottom sheet that would cover the answer mid-read, so it opens only via
+  // the sources chip.
   useEffect(() => {
-    if (latestAssistantWithSources && latestAssistantWithSources.sources.length > 0) {
+    if (
+      latestAssistantWithSources &&
+      latestAssistantWithSources.sources.length > 0 &&
+      window.matchMedia("(min-width: 768px)").matches
+    ) {
       setPanelOpen(true);
     }
   }, [latestAssistantWithSources?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -409,8 +415,10 @@ export function ChatInterface() {
     lastAssistantPersistedId !== null &&
     lastAssistantHasFeedback === false;
 
-  // Auto-scroll on new messages
+  // Auto-scroll on new messages. Skipped for the empty state — scrolling
+  // there shoves the greeting under the top bar on short viewports.
   useEffect(() => {
+    if (messages.length === 0 && !pendingUserText) return;
     const el = scrollRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
@@ -602,6 +610,21 @@ export function ChatInterface() {
             {rateLimitMessage}
           </div>
         )}
+        {/* Mobile sources entry point: a slim chip bar under the top bar —
+            the floating mid-viewport tab would sit on top of the prose. */}
+        {!panelOpen && enrichedSources.length > 0 && (
+          <div className="flex justify-end border-b border-border bg-white px-4 py-1.5 md:hidden">
+            <button
+              type="button"
+              onClick={() => setPanelOpen(true)}
+              className="flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-violet-100"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              {enrichedSources.length} source
+              {enrichedSources.length === 1 ? "" : "s"}
+            </button>
+          </div>
+        )}
         {feedbackBlocking && (
           <div className="mx-4 mt-2 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <span className="flex items-center gap-1">
@@ -658,7 +681,7 @@ export function ChatInterface() {
           type="button"
           onClick={() => setPanelOpen(true)}
           aria-label={`Show ${enrichedSources.length} source${enrichedSources.length === 1 ? "" : "s"}`}
-          className="group fixed right-0 top-1/2 z-20 flex -translate-y-1/2 items-center gap-1.5 rounded-l-full border border-r-0 border-violet-200 bg-white py-2.5 pl-3 pr-2.5 shadow-md transition-all hover:bg-violet-50 hover:pr-3.5"
+          className="group fixed right-0 top-1/2 z-20 hidden -translate-y-1/2 items-center gap-1.5 rounded-l-full border border-r-0 border-violet-200 bg-white py-2.5 pl-3 pr-2.5 shadow-md transition-all hover:bg-violet-50 hover:pr-3.5 md:flex"
         >
           <ChevronLeft className="h-4 w-4 text-primary transition-transform group-hover:-translate-x-0.5" />
           <FileText className="h-4 w-4 text-primary" />

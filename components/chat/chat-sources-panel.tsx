@@ -3,7 +3,14 @@
 import dynamic from "next/dynamic";
 import { ChevronRight, ExternalLink, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/lib/use-is-mobile";
 import type { SourceBadgeData } from "@/components/ui/source-badge";
 
 const PdfThumbnail = dynamic(() => import("./pdf-thumbnail"), {
@@ -26,40 +33,80 @@ export function ChatSourcesPanel({
   open,
   onClose,
 }: ChatSourcesPanelProps) {
-  return (
-    <aside
-      className={cn(
-        "flex h-full shrink-0 flex-col border-l border-border bg-[#FBF9FE] transition-[width] duration-300 ease-out",
-        open ? "w-[380px]" : "w-0 overflow-hidden"
-      )}
-      aria-hidden={!open}
-    >
-      <header className="flex items-center justify-between border-b border-border px-5 py-4">
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">Sources</h3>
-          <p className="text-[11px] text-muted-foreground">
-            {sources.length === 0
-              ? "No sources cited"
-              : `${sources.length} cited in latest answer`}
-          </p>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onClose}
-          aria-label="Close sources panel"
-          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </header>
+  const isMobile = useIsMobile();
 
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {sources.map((source, idx) => (
-          <SourceCard key={`${source.documentId}-${idx}`} source={source} />
-        ))}
-      </div>
-    </aside>
+  const countLabel =
+    sources.length === 0
+      ? "No sources cited"
+      : `${sources.length} document${sources.length === 1 ? "" : "s"} cited in latest answer`;
+
+  return (
+    <>
+      {/* Below md: bottom sheet — the side panel would swallow the viewport. */}
+      <Sheet
+        open={open && isMobile}
+        onOpenChange={(v) => {
+          if (!v) onClose();
+        }}
+      >
+        <SheetContent
+          side="bottom"
+          className="max-h-[75vh] gap-0 rounded-t-2xl p-0"
+        >
+          <SheetHeader className="border-b border-border px-5 py-4">
+            <SheetTitle className="text-sm font-semibold text-foreground">
+              Sources
+            </SheetTitle>
+            <p className="text-[11px] text-muted-foreground">{countLabel}</p>
+          </SheetHeader>
+          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+            {sources.map((source, idx) => (
+              <SourceCard key={`${source.documentId}-${idx}`} source={source} />
+            ))}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* md and up: in-flow side panel. Width snaps (single reflow); the
+          slide is transform-based so open/close never re-wraps the prose
+          mid-animation. */}
+      <aside
+        className={cn(
+          "hidden h-full shrink-0 overflow-hidden border-border bg-muted md:block",
+          open ? "w-[380px] max-w-[85vw] border-l" : "w-0"
+        )}
+        aria-hidden={!open}
+      >
+        <div
+          className={cn(
+            "flex h-full w-[380px] max-w-[85vw] flex-col transition-transform duration-300 ease-out motion-reduce:transition-none",
+            open ? "translate-x-0" : "translate-x-full"
+          )}
+        >
+          <header className="flex items-center justify-between border-b border-border px-5 py-4">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Sources</h3>
+              <p className="text-[11px] text-muted-foreground">{countLabel}</p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onClose}
+              aria-label="Close sources panel"
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </header>
+
+          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+            {sources.map((source, idx) => (
+              <SourceCard key={`${source.documentId}-${idx}`} source={source} />
+            ))}
+          </div>
+        </div>
+      </aside>
+    </>
   );
 }
 

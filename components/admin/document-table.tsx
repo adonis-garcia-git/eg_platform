@@ -62,8 +62,8 @@ export function DocumentTable({
   const allSelected = documents.every((d) => selected.has(d._id));
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-white">
-      <table className="w-full border-collapse">
+    <div className="scroll-shadow-x rounded-xl border border-border bg-white">
+      <table className="w-full min-w-[720px] border-collapse">
         <thead>
           <tr className="bg-[#FAFAFA]">
             <th className="w-10 border-b border-border py-2.5 pl-[18px] pr-3.5">

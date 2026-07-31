@@ -92,7 +92,7 @@ export default function DashboardPage() {
         }
       />
 
-      <div className="flex flex-col gap-5 p-8">
+      <div className="flex flex-col gap-5 p-4 sm:p-8">
         <KpiCards
           data={overview}
           satisfactionPercent={feedbackStats?.satisfactionPercent}

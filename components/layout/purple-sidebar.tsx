@@ -290,12 +290,13 @@ function UserStrip() {
   );
 }
 
-export function PurpleSidebar({ mode }: { mode: SidebarMode }) {
+/**
+ * The sidebar's inner content — shared between the desktop aside and the
+ * mobile navigation sheet opened from the top bar.
+ */
+export function SidebarContent({ mode }: { mode: SidebarMode }) {
   return (
-    <aside
-      className="hidden h-screen w-[220px] shrink-0 flex-col lg:flex"
-      style={{ background: SIDEBAR_BG }}
-    >
+    <div className="flex h-full flex-col">
       <div className="border-b border-white/[0.12] px-5 pt-5 pb-4">
         <Image
           src="/eg-logo.png"
@@ -318,6 +319,17 @@ export function PurpleSidebar({ mode }: { mode: SidebarMode }) {
       {mode === "admin" ? <AdminNav /> : <StudentHistory />}
 
       <UserStrip />
+    </div>
+  );
+}
+
+export function PurpleSidebar({ mode }: { mode: SidebarMode }) {
+  return (
+    <aside
+      className="hidden h-screen w-[220px] shrink-0 lg:block"
+      style={{ background: SIDEBAR_BG }}
+    >
+      <SidebarContent mode={mode} />
     </aside>
   );
 }

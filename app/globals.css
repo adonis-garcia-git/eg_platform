@@ -127,6 +127,20 @@
   ::-webkit-scrollbar-thumb:hover { background: rgba(87,6,140,0.4); }
 }
 
+/* Horizontal scroll with a visible edge-shadow affordance — used by wide
+   admin tables on narrow viewports so cut-off columns read as scrollable. */
+.scroll-shadow-x {
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--card) 30%, transparent) left,
+    linear-gradient(to left, var(--card) 30%, transparent) right,
+    linear-gradient(to right, rgba(17, 24, 39, 0.1), transparent 14px) left,
+    linear-gradient(to left, rgba(17, 24, 39, 0.1), transparent 14px) right;
+  background-size: 40px 100%, 40px 100%, 14px 100%, 14px 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
+}
+
 @keyframes bounce-dot {
   0%, 80%, 100% { transform: translateY(0); }
   40%           { transform: translateY(-5px); }

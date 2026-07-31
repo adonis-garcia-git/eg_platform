@@ -195,7 +195,7 @@ export default function UsersPage() {
           })}
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-border bg-white">
+        <div className="scroll-shadow-x rounded-xl border border-border bg-white">
           {users === undefined ? (
             <div className="space-y-2 p-4">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -207,7 +207,7 @@ export default function UsersPage() {
               No users in this filter yet.
             </p>
           ) : (
-            <table className="w-full border-collapse">
+            <table className="w-full min-w-[720px] border-collapse">
               <thead>
                 <tr className="bg-[#FAFAFA]">
                   {["User", "Email", "Role", "Last seen", "Actions"].map(

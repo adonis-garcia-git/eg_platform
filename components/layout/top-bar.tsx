@@ -3,10 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
-import { Pencil, Plus } from "lucide-react";
+import { Menu, Pencil, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { SidebarContent } from "@/components/layout/purple-sidebar";
 import { cn, sanitizeChatTitle } from "@/lib/utils";
 
 const ADMIN_PAGE_LABELS: Record<string, string> = {
@@ -115,6 +121,38 @@ function getAdminLabel(pathname: string): string {
   return "Admin";
 }
 
+/** Hamburger (below lg) opening the purple sidebar as a left sheet. */
+function MobileNav({ mode }: { mode: "student" | "admin" }) {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+
+  // Close the drawer whenever navigation happens.
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Open navigation"
+        className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 lg:hidden"
+      >
+        <Menu className="h-5 w-5" />
+      </button>
+      <SheetContent
+        side="left"
+        showCloseButton={false}
+        className="w-[260px] gap-0 border-none bg-sidebar p-0 sm:max-w-[260px]"
+      >
+        <SheetTitle className="sr-only">Navigation</SheetTitle>
+        <SidebarContent mode={mode} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 export function TopBar() {
   const router = useRouter();
   const pathname = usePathname();
@@ -153,9 +191,10 @@ export function TopBar() {
 
   return (
     <header
-      className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-4 border-b border-white/10 px-6"
+      className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b border-white/10 px-4 sm:gap-4 sm:px-6"
       style={{ backgroundColor: "#57068C" }}
     >
+      <MobileNav mode={isAdmin ? "admin" : "student"} />
       <div className="min-w-0 flex-1">{leftLabel}</div>
       <span className="hidden rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white sm:inline-block">
         {COURSE_BADGE}

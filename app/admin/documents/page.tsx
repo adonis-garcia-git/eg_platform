@@ -16,6 +16,13 @@ import { DeleteDocumentDialog } from "@/components/admin/delete-document-dialog"
 import { NewCategoryModal } from "@/components/admin/new-category-modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   DEFAULT_TYPE_COLORS,
   buildCustomTypeColor,
   type TypeColor,
@@ -190,7 +197,7 @@ export default function DocumentsPage() {
         }
       />
 
-      <div className="flex flex-col gap-[18px] px-8 py-6">
+      <div className="flex flex-col gap-[18px] px-4 py-6 sm:px-8">
         {selected.size > 0 && (
           <BulkActionBar
             count={selected.size}
@@ -202,7 +209,23 @@ export default function DocumentsPage() {
           />
         )}
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* Type filter: chip row on md+, a single select on phones — the
+            full chip wall stacks 8 rows tall at 390px. */}
+        <div className="md:hidden">
+          <Select value={filter} onValueChange={setFilter}>
+            <SelectTrigger className="w-full bg-white">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {filterTypes.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t === "All" ? "All types" : t}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="hidden flex-wrap items-center gap-1.5 md:flex">
           {filterTypes.map((t) => {
             const active = filter === t;
             return (

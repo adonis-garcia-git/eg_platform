@@ -27,6 +27,10 @@ export const checkCache = action({
     // this long. The pre-warm uses the refresh window here so entries are
     // re-generated before they expire rather than after.
     minRemainingTtlMs: v.optional(v.number()),
+    // When set, an entry only hits if it was generated under this prompt
+    // version — entries from older prompts (or with no version stamp) read
+    // as misses and get regenerated/replaced, never served.
+    promptVersion: v.optional(v.string()),
   },
   handler: async (
     ctx,
@@ -54,6 +58,13 @@ export const checkCache = action({
       return null;
     }
 
+    if (
+      args.promptVersion !== undefined &&
+      entry.promptVersion !== args.promptVersion
+    ) {
+      return null;
+    }
+
     // Increment hit count (non-blocking)
     await ctx.runMutation(internal.cache.incrementHitCount, {
       id: results[0]._id,
@@ -78,6 +89,7 @@ export const storeCache = mutation({
         snippet: v.string(),
       })
     ),
+    promptVersion: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // Refresh-on-expiry: a re-generated answer for the same (normalized)
@@ -102,6 +114,7 @@ export const storeCache = mutation({
       hitCount: 0,
       createdAt: Date.now(),
       expiresAt: Date.now() + CACHE_TTL_MS,
+      promptVersion: args.promptVersion,
     });
   },
 });

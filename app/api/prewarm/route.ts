@@ -5,7 +5,8 @@ import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { retrieveChunks } from "@/lib/rag/retriever";
-import { buildSystemPrompt } from "@/lib/rag/prompt";
+import { buildSystemPrompt, PROMPT_VERSION } from "@/lib/rag/prompt";
+import { sanitizeAnswerText } from "@/lib/rag/sanitize";
 import { embedQueryHttp, normalizeQuery } from "@/lib/rag/embeddings";
 import {
   extractCitations,
@@ -126,6 +127,9 @@ export async function POST(req: Request) {
         queryEmbedding,
         courseId,
         minRemainingTtlMs: CACHE_REFRESH_WINDOW_MS,
+        // Old-prompt entries read as misses so the pre-warm regenerates
+        // them under the current style rules.
+        promptVersion: PROMPT_VERSION,
       });
       if (cached) {
         fresh++;
@@ -167,7 +171,7 @@ export async function POST(req: Request) {
       );
 
       let fullText = gen.text;
-      let cleanedText = stripFollowUpSuggestions(fullText);
+      let cleanedText = sanitizeAnswerText(stripFollowUpSuggestions(fullText));
 
       // Never pin a "couldn't find it" answer for the TTL — leave the
       // question cold and let a real ask (or the next run, after documents
@@ -193,7 +197,7 @@ export async function POST(req: Request) {
           maxOut
         );
         fullText = repaired.text;
-        cleanedText = stripFollowUpSuggestions(fullText);
+        cleanedText = sanitizeAnswerText(stripFollowUpSuggestions(fullText));
         citations = extractCitations(cleanedText);
         verification = await verifyCitationsBatch(
           citations,
@@ -219,11 +223,14 @@ export async function POST(req: Request) {
         courseId,
         queryEmbedding,
         queryText: question,
-        responseText: fullText,
+        // Sanitized with the follow-up marker preserved, matching what the
+        // live pipeline stores.
+        responseText: sanitizeAnswerText(fullText),
         sources: displaySources.map((s) => ({
           documentTitle: s.documentTitle,
           snippet: s.snippet,
         })),
+        promptVersion: PROMPT_VERSION,
       });
       warmed++;
     } catch (err) {

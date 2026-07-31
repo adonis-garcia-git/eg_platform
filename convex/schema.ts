@@ -353,6 +353,11 @@ export default defineSchema({
     hitCount: v.number(),
     createdAt: v.number(),
     expiresAt: v.number(),
+    // Prompt version the answer was generated under. checkCache treats a
+    // mismatch as a miss, so a style/prompt bump retires stale entries
+    // organically (regenerate + replace) instead of wiping the cache.
+    // Optional because pre-bump entries lack it (they read as stale).
+    promptVersion: v.optional(v.string()),
   })
     .index("by_course", ["courseId"])
     .index("by_expires", ["expiresAt"])

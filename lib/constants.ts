@@ -1,6 +1,10 @@
 export const SITE_NAME = "EG Course Q&A Platform";
 
-export const PROMPT_VERSION = "1.2.0";
+// 1.3.0: voice/format contract (plain paragraphs, no emojis or em/en
+// dashes, answer-first, no bold-lead-in bullets, number/date conventions).
+// Semantic-cache entries are stamped with this version and a mismatch reads
+// as a miss, so bumping it retires old-style cached answers without a wipe.
+export const PROMPT_VERSION = "1.3.0";
 
 export const MODELS = {
   embedding: "qwen/qwen3-embedding-8b",

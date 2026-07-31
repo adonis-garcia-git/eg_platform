@@ -290,16 +290,17 @@ export function ChatMessage({
 
           {!text && liveStage && <StageIndicator status={liveStage} />}
 
-          <div
-            className={cn(
-              "prose prose-sm max-w-none",
-              "[&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5",
-              "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs"
-            )}
-          >
+          <div className="answer-md">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
+                // Wide tables scroll inside the bubble instead of
+                // stretching it.
+                table: ({ children }) => (
+                  <div className="answer-md-scroll">
+                    <table>{children}</table>
+                  </div>
+                ),
                 a: ({ href, children }) => {
                   if (typeof href === "string" && href.startsWith("#cite-")) {
                     const idx = Number(href.slice(6));

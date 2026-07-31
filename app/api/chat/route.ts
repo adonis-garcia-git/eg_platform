@@ -37,6 +37,11 @@ import {
   createFollowUpFilter,
 } from "@/lib/rag/followups";
 import {
+  sanitizeAnswerText,
+  sanitizeInline,
+  createStreamingSanitizer,
+} from "@/lib/rag/sanitize";
+import {
   MODELS,
   FALLBACK_PHRASE,
   DEFAULT_MAX_OUTPUT_TOKENS,
@@ -381,7 +386,7 @@ export async function POST(req: Request) {
       let fullText = gen.text;
       let inputTokens = gen.usage.inputTokens ?? 0;
       let outputTokens = gen.usage.outputTokens ?? 0;
-      let cleanedText = stripFollowUpSuggestions(fullText);
+      let cleanedText = sanitizeAnswerText(stripFollowUpSuggestions(fullText));
 
       let citationVerified = true;
       let unsupportedCount = 0;
@@ -406,7 +411,9 @@ export async function POST(req: Request) {
             fullText = repaired.text;
             inputTokens += repaired.inputTokens;
             outputTokens += repaired.outputTokens;
-            cleanedText = stripFollowUpSuggestions(fullText);
+            cleanedText = sanitizeAnswerText(
+              stripFollowUpSuggestions(fullText)
+            );
             verification = await verifyCitations(
               extractCitations(cleanedText),
               reviewChunks,
@@ -495,7 +502,7 @@ export async function POST(req: Request) {
         }
       }
 
-      const followUps = parseFollowUpSuggestions(fullText);
+      const followUps = parseFollowUpSuggestions(fullText).map(sanitizeInline);
       const partId = "review-0";
       const stream = createUIMessageStream({
         execute: async ({ writer }) => {
@@ -596,6 +603,9 @@ export async function POST(req: Request) {
       const cachePromise = client.action(api.cache.checkCache, {
         queryEmbedding,
         courseId: courseId as Id<"courses">,
+        // Entries generated under an older prompt (or unstamped) are misses:
+        // never serve an old-style answer after a style/prompt bump.
+        promptVersion: PROMPT_VERSION,
       });
       const retrievalPromise = (async () => {
         let searchQuery = lastUserText;
@@ -627,8 +637,14 @@ export async function POST(req: Request) {
       // ── Semantic cache hit: emit the stored verified answer (~1s) ──
       const cached = await cachePromise;
       if (cached) {
-        const cachedClean = stripFollowUpSuggestions(cached.responseText);
-        const cachedFollowUps = parseFollowUpSuggestions(cached.responseText);
+        // Cached entries are stored sanitized; re-running is cheap insurance
+        // (idempotent) for anything written before the sanitizer existed.
+        const cachedClean = sanitizeAnswerText(
+          stripFollowUpSuggestions(cached.responseText)
+        );
+        const cachedFollowUps = parseFollowUpSuggestions(
+          cached.responseText
+        ).map(sanitizeInline);
 
         // Look up the cited documents by title so we can enrich the cached
         // sources with documentId + storageUrl/drive links — needed for the
@@ -803,10 +819,18 @@ export async function POST(req: Request) {
         // a stale model id fails before any token arrives, so advancing to
         // the next id is safe; once text has streamed, errors propagate.
         writer.write({ type: "text-start", id: partId });
-        const filter = createFollowUpFilter((delta) => {
+        // Two-stage filter: the follow-up filter keeps the trailing
+        // FOLLOW_UP_SUGGESTIONS line out of the stream, and the sanitizer
+        // enforces the style contract (emoji/dash/HR/nesting) on what flows
+        // through. Its streamed output is byte-identical to
+        // sanitizeAnswerText() over the full text, so what the student sees
+        // is exactly what gets persisted — nothing is rewritten after the
+        // fact.
+        const sanitizer = createStreamingSanitizer((delta) => {
           if (ttftMs === undefined) ttftMs = Date.now() - startTime;
           writer.write({ type: "text-delta", id: partId, delta });
         });
+        const filter = createFollowUpFilter((delta) => sanitizer.push(delta));
 
         const chain = resolveFallbackChain("answer", answerModel);
         let lastError: unknown;
@@ -848,6 +872,7 @@ export async function POST(req: Request) {
         }
 
         fullText = filter.finish();
+        sanitizer.finish();
         writer.write({ type: "text-end", id: partId });
       } else {
         // ── Course opted out of streaming: preserve the buffered
@@ -868,7 +893,7 @@ export async function POST(req: Request) {
         outputTokens = gen.usage.outputTokens ?? 0;
       }
 
-      let cleanedText = stripFollowUpSuggestions(fullText);
+      let cleanedText = sanitizeAnswerText(stripFollowUpSuggestions(fullText));
 
       // ── Citation verification: one batched utility-model call (falls
       // back internally to per-claim). Streaming path never rewrites what
@@ -906,7 +931,9 @@ export async function POST(req: Request) {
             fullText = repaired.text;
             inputTokens += repaired.inputTokens;
             outputTokens += repaired.outputTokens;
-            cleanedText = stripFollowUpSuggestions(fullText);
+            cleanedText = sanitizeAnswerText(
+              stripFollowUpSuggestions(fullText)
+            );
             verification = await verifyCitationsBatch(
               extractCitations(cleanedText),
               chunks,
@@ -947,7 +974,7 @@ export async function POST(req: Request) {
         });
       }
 
-      const followUps = parseFollowUpSuggestions(fullText);
+      const followUps = parseFollowUpSuggestions(fullText).map(sanitizeInline);
       if (followUps.length > 0) {
         writer.write({
           type: "data-followups",
@@ -1007,11 +1034,14 @@ export async function POST(req: Request) {
               courseId: courseId as Id<"courses">,
               queryEmbedding: usedEmbedding,
               queryText: lastUserText,
-              responseText: fullText,
+              // Sanitized with the follow-up marker preserved, so a later
+              // hit replays the same clean answer plus its suggestions.
+              responseText: sanitizeAnswerText(fullText),
               sources: displaySources.map((s) => ({
                 documentTitle: s.documentTitle,
                 snippet: s.snippet,
               })),
+              promptVersion: PROMPT_VERSION,
             })
             .catch(() => {});
         }
@@ -1043,12 +1073,13 @@ export async function POST(req: Request) {
             })
           )
             .then(async (titleResult) => {
-              const title = titleResult.text
-                .trim()
-                .replace(/^#+\s*/, "")
-                .replace(/^["']|["']$/g, "")
-                .replace(/^#+\s*/, "")
-                .trim();
+              const title = sanitizeInline(
+                titleResult.text
+                  .trim()
+                  .replace(/^#+\s*/, "")
+                  .replace(/^["']|["']$/g, "")
+                  .replace(/^#+\s*/, "")
+              );
               if (title) {
                 await client.mutation(api.conversations.updateTitle, {
                   id: convId,

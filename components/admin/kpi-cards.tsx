@@ -45,33 +45,26 @@ export function KpiCards({
   return (
     <div className="flex flex-col gap-3.5 sm:flex-row sm:flex-wrap">
       <StatCard
-        label="Queries Today"
+        label="Queries today"
         value={data.totalQueries.toLocaleString()}
         delta={data.queryChange}
-        accent="#57068C"
       />
       <StatCard
-        label="Fallback Rate"
+        label="Fallback rate"
         value={`${fallbackRate}%`}
         sub="vs answered"
-        accent="#16A34A"
       />
       <StatCard
-        label="Positive Feedback"
+        label="Positive feedback"
         value={
           satisfactionPercent !== undefined
             ? `${satisfactionPercent}%`
             : "—"
         }
-        accent="#57068C"
       />
+      <StatCard label="Avg response" value={avgResponseLabel} />
       <StatCard
-        label="Avg Response"
-        value={avgResponseLabel}
-        accent="#1D4ED8"
-      />
-      <StatCard
-        label="Docs Indexed"
+        label="Docs indexed"
         value={docsIndexed !== undefined ? docsIndexed.toLocaleString() : "—"}
       />
     </div>

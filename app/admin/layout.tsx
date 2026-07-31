@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { Loader2, Rocket } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PurpleSidebar } from "@/components/layout/purple-sidebar";
 import { TopBar } from "@/components/layout/top-bar";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 function InitializePlatformGate() {
   const ensureDefaultCourse = useMutation(api.courses.ensureDefaultCourse);
@@ -37,9 +38,9 @@ function InitializePlatformGate() {
       <Rocket className="text-primary size-10" />
       <h2 className="text-2xl font-semibold">Initialize the platform</h2>
       <p className="text-muted-foreground max-w-md text-sm">
-        No active course exists yet. Create the default EG 1003 course to
-        unlock document uploads, settings, and the student chat experience.
-        You can rename it later in Settings.
+        No active course exists yet. Create the default course to unlock
+        document uploads, settings, and the student chat experience. You can
+        rename it later in Settings.
       </p>
       <Button onClick={handleInit} disabled={busy} size="lg">
         {busy ? <Loader2 className="animate-spin" /> : <Rocket />}
@@ -54,10 +55,15 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // Hard-loading an /admin URL races the Clerk→Convex token handshake:
+  // admin queries mounted before auth settles throw Unauthenticated with
+  // no boundary above them. Hold the skeleton until Convex auth is ready,
+  // and keep an ErrorBoundary as the backstop.
+  const { isLoading: authLoading } = useConvexAuth();
   const course = useQuery(api.courses.getActive);
 
   const mainContent =
-    course === undefined ? (
+    authLoading || course === undefined ? (
       <div className="space-y-4 p-6">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-32 w-full" />
@@ -65,7 +71,7 @@ export default function AdminLayout({
     ) : course === null ? (
       <InitializePlatformGate />
     ) : (
-      children
+      <ErrorBoundary>{children}</ErrorBoundary>
     );
 
   return (

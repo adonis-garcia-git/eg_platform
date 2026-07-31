@@ -6,29 +6,33 @@
 ```css
 :root {
   --primary: #57068C;          /* NYU Violet — buttons, user message bubbles, active states */
-  --primary-light: #EEE6F3;   /* 10% Violet — AI message backgrounds, hover states */
-  --primary-dark: #3D0463;    /* Dark violet — dark mode primary */
-  --accent: #00B8A2;          /* Teal — citation numbers, links, success states */
-  --accent-light: #E6F9F6;   /* Light teal — citation hover backgrounds */
-  --error: #FB0F78;           /* Magenta — errors, destructive actions */
-  --error-light: #FEE6F0;    /* Light magenta — error backgrounds */
+  --primary-light: #EDE9FE;   /* 10% Violet — AI message backgrounds, hover states */
+  --primary-dark: #3D0463;    /* Dark violet — code blocks, dark accents */
+  --accent: #00B8A2;          /* Teal — reserved brand accent (currently unused in UI) */
+  --accent-light: #E6F9F6;   /* Light teal */
+  --error: #DC2626;           /* Red — errors, destructive actions */
   --warning: #F5A623;         /* Amber — medium confidence indicators */
   --background: #FFFFFF;      /* White — main background */
-  --surface: #F8F7FA;         /* Light gray-violet — cards, panels */
-  --border: #E5E1EA;          /* Border color */
-  --text-primary: #1A1523;    /* Near-black — body text */
-  --text-secondary: #6B6478;  /* Gray — secondary text, timestamps */
-  --text-muted: #9B95A5;      /* Light gray — placeholders */
+  --surface: #F9F7FC;         /* Violet-pale — cards, panels (muted) */
+  --canvas: #F4F0FA;          /* Violet-tinted canvas behind admin content (secondary) */
+  --border: #E5E1EA;          /* Violet-tinted border color */
+  --text-primary: #1A1523;    /* Near-black (violet-tinted) — body text */
+  --text-secondary: #6B6478;  /* Violet-tinted gray — secondary text, timestamps */
 }
 ```
 
+The authoritative token definitions live in `app/globals.css` (shadcn
+token names: `--secondary` is the admin canvas, `--muted` is the panel
+surface). Colors are always referenced through tokens or Tailwind
+palette utilities — never raw hex values in components.
+
 ### Typography
-- **Font family**: Inter (load via `next/font/google`), fallback: system-ui, sans-serif
-- **Base size**: 16px
+- **Font family**: DM Sans (load via `next/font/google`), fallback: system-ui, sans-serif
+- **Base size**: 16px (15px inside chat bubbles)
 - **Line height**: 1.6
-- **Headings**: Inter SemiBold (600)
-- **Body**: Inter Regular (400)
-- **Code**: JetBrains Mono or Fira Code
+- **Headings**: DM Sans SemiBold (600)
+- **Body**: DM Sans Regular (400)
+- **Code / identifiers**: DM Mono
 
 ### Spacing Scale
 Use Tailwind's default scale. Primary spacing: 4, 8, 12, 16, 24, 32, 48, 64.

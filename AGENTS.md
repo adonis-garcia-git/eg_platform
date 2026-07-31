@@ -96,12 +96,12 @@ npm run typecheck        # TypeScript strict check
 ## Design System
 
 - Primary: NYU Violet `#57068C`
-- Primary light: `#EEE6F3`
-- Accent: Teal `#00B8A2` (citations)
-- Error: Magenta `#FB0F78`
-- Font: Inter (system fallback: sans-serif), 16px min, 1.6 line-height
+- Primary light: `#EDE9FE`
+- Neutrals are violet-tinted (border `#E5E1EA`, text `#1A1523`/`#6B6478`)
+- Font: DM Sans (mono: DM Mono), 16px base, 1.6 line-height
+- Tokens live in `app/globals.css`; components use tokens/Tailwind palette utilities, never raw hex
 - Dark mode support from launch via `prefers-color-scheme`
-- Mobile-first responsive design
+- Mobile-first responsive design; below `lg` navigation is the sheet drawer in the top bar, below `md` sources render as a bottom sheet
 
 ## External Docs Lookup — Use Nia First
 

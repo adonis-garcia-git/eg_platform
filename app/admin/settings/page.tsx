@@ -212,7 +212,7 @@ export default function SettingsPage() {
 
   if (course === undefined) {
     return (
-      <div className="min-h-screen bg-[#F4F0FA]">
+      <div className="min-h-screen bg-secondary">
         <AdminHeader title="Settings" />
         <div className="space-y-3 p-8">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -225,7 +225,7 @@ export default function SettingsPage() {
 
   if (course === null) {
     return (
-      <div className="min-h-screen bg-[#F4F0FA]">
+      <div className="min-h-screen bg-secondary">
         <AdminHeader title="Settings" />
         <div className="px-8 py-24 text-center text-sm text-muted-foreground">
           No active course.
@@ -239,7 +239,7 @@ export default function SettingsPage() {
   const wordCount = draft.systemPrompt.split(/\s+/).filter(Boolean).length;
 
   return (
-    <div className="min-h-screen bg-[#F4F0FA]">
+    <div className="min-h-screen bg-secondary">
       <AdminHeader
         title="Settings"
         subtitle={`Course-wide configuration for ${course.code}`}
@@ -431,7 +431,7 @@ export default function SettingsPage() {
                     }
                     className="settings-slider h-1 flex-1 cursor-pointer appearance-none rounded-full"
                     style={{
-                      background: `linear-gradient(to right, #57068C 0%, #57068C ${draft.temperature * 100}%, #E5E7EB ${draft.temperature * 100}%, #E5E7EB 100%)`,
+                      background: `linear-gradient(to right, var(--primary) 0%, var(--primary) ${draft.temperature * 100}%, var(--border) ${draft.temperature * 100}%, var(--border) 100%)`,
                     }}
                   />
                   <span className="min-w-[36px] text-right font-mono text-[13px] font-bold text-primary">
@@ -464,7 +464,7 @@ export default function SettingsPage() {
               onChange={(v) => patch("streaming", v)}
             />
 
-            <div className="rounded-lg bg-[#F9F7FC] px-3.5 py-2.5 text-xs text-muted-foreground">
+            <div className="rounded-lg bg-muted px-3.5 py-2.5 text-xs text-muted-foreground">
               <span className="font-bold text-[#374151]">
                 Embedding model (read-only):
               </span>{" "}
@@ -757,7 +757,7 @@ function DangerRow({
   onClick,
 }: DangerRowProps) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-[10px] border border-border px-4 py-3.5">
+    <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-4 py-3.5">
       <div className="min-w-0">
         <div className="text-[13px] font-bold text-foreground">{title}</div>
         <div className="mt-0.5 text-xs text-muted-foreground">

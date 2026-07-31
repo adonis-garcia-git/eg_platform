@@ -58,7 +58,7 @@ export default function DashboardPage() {
 
   if (course === undefined) {
     return (
-      <div className="min-h-screen bg-[#F4F0FA]">
+      <div className="min-h-screen bg-secondary">
         <AdminHeader title="Dashboard" />
         <div className="space-y-4 p-8">
           <Skeleton className="h-[112px] w-full rounded-xl" />
@@ -70,7 +70,7 @@ export default function DashboardPage() {
 
   if (course === null) {
     return (
-      <div className="min-h-screen bg-[#F4F0FA]">
+      <div className="min-h-screen bg-secondary">
         <AdminHeader title="Dashboard" />
         <div className="flex flex-col items-center justify-center py-24 text-center">
           <h2 className="text-lg font-medium">No Active Course</h2>
@@ -83,7 +83,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F0FA]">
+    <div className="min-h-screen bg-secondary">
       <AdminHeader
         title="Dashboard"
         subtitle={`Analytics for ${course.name} (${course.code})`}

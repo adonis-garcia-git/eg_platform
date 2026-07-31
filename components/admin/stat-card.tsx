@@ -1,12 +1,17 @@
+import { cn } from "@/lib/utils";
+
 interface StatCardProps {
   label: string;
   value: string;
   delta?: number;
   sub?: string;
-  accent?: string;
 }
 
-export function StatCard({ label, value, delta, sub, accent }: StatCardProps) {
+/**
+ * Dashboard stat card. Numerals stay neutral — color is reserved for the
+ * delta, which is the only semantic signal here. Zero deltas are hidden.
+ */
+export function StatCard({ label, value, delta, sub }: StatCardProps) {
   const up = delta !== undefined && delta > 0;
   const down = delta !== undefined && delta < 0;
 
@@ -15,19 +20,18 @@ export function StatCard({ label, value, delta, sub, accent }: StatCardProps) {
       <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground">
         {label}
       </div>
-      <div
-        className="text-[28px] font-bold tracking-tight"
-        style={{ color: accent ?? "var(--foreground)" }}
-      >
+      <div className="text-[28px] font-bold tracking-tight tabular-nums text-foreground">
         {value}
       </div>
       <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-        {delta !== undefined && (
+        {(up || down) && (
           <span
-            className="font-semibold"
-            style={{ color: up ? "#16A34A" : down ? "#DC2626" : "#6B7280" }}
+            className={cn(
+              "font-semibold",
+              up ? "text-emerald-600" : "text-red-600"
+            )}
           >
-            {up ? "↑" : down ? "↓" : "·"} {Math.abs(delta)}%
+            {up ? "↑" : "↓"} {Math.abs(delta!)}%
           </span>
         )}
         {sub && <span>{sub}</span>}

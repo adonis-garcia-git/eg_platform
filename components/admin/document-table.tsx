@@ -148,14 +148,14 @@ export function DocumentTable({
     <div className="scroll-shadow-x rounded-xl border border-border bg-white">
       <table className="w-full min-w-[720px] border-collapse">
         <thead>
-          <tr className="bg-[#FAFAFA]">
+          <tr className="bg-muted/60">
             <th className="w-10 border-b border-border py-2.5 pl-[18px] pr-3.5">
               <input
                 type="checkbox"
                 checked={allSelected}
                 onChange={onToggleAll}
                 className="h-[15px] w-[15px] cursor-pointer"
-                style={{ accentColor: "#57068C" }}
+                style={{ accentColor: "var(--primary)" }}
               />
             </th>
             {["", "Document", "Type", "Chunks", "Uploaded", "Status", ""].map(
@@ -181,8 +181,8 @@ export function DocumentTable({
                 key={doc._id}
                 className={cn(
                   "transition-colors",
-                  i < documents.length - 1 && "border-b border-[#F9FAFB]",
-                  isSelected ? "bg-[#FAF5FF]" : "hover:bg-[#FAF8FE]"
+                  i < documents.length - 1 && "border-b border-border/40",
+                  isSelected ? "bg-violet-50" : "hover:bg-muted/50"
                 )}
               >
                 <td className="py-2.5 pl-[18px] pr-3.5">
@@ -191,7 +191,7 @@ export function DocumentTable({
                     checked={isSelected}
                     onChange={() => onToggleSelect(doc._id)}
                     className="h-[15px] w-[15px] cursor-pointer"
-                    style={{ accentColor: "#57068C" }}
+                    style={{ accentColor: "var(--primary)" }}
                   />
                 </td>
                 <td className="w-12 px-3.5 py-2.5">

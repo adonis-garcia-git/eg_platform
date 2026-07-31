@@ -43,7 +43,7 @@ export function SliderRow({
         onChange={(e) => onChange(parseFloat(e.target.value))}
         className="settings-slider h-1 w-full cursor-pointer appearance-none rounded-full outline-none"
         style={{
-          background: `linear-gradient(to right, #57068C 0%, #57068C ${pct}%, #E5E7EB ${pct}%, #E5E7EB 100%)`,
+          background: `linear-gradient(to right, var(--primary) 0%, var(--primary) ${pct}%, var(--border) ${pct}%, var(--border) 100%)`,
         }}
       />
       {hint && (

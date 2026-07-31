@@ -149,7 +149,7 @@ export default function DocumentsPage() {
 
   if (course === undefined) {
     return (
-      <div className="min-h-screen bg-[#F4F0FA]">
+      <div className="min-h-screen bg-secondary">
         <AdminHeader title="Documents" />
         <div className="space-y-4 p-8">
           <Skeleton className="h-32 w-full rounded-xl" />
@@ -161,7 +161,7 @@ export default function DocumentsPage() {
 
   if (course === null) {
     return (
-      <div className="min-h-screen bg-[#F4F0FA]">
+      <div className="min-h-screen bg-secondary">
         <AdminHeader title="Documents" />
         <div className="flex flex-col items-center justify-center py-24 text-center">
           <h2 className="text-lg font-medium">No Active Course</h2>
@@ -176,7 +176,7 @@ export default function DocumentsPage() {
   const filterTypes = ["All", ...allTypes];
 
   return (
-    <div className="min-h-screen bg-[#F4F0FA]">
+    <div className="min-h-screen bg-secondary">
       <AdminHeader
         title="Documents"
         subtitle="Manage course materials indexed for retrieval"
@@ -186,7 +186,7 @@ export default function DocumentsPage() {
               onClick={() => setShowNewCategory(true)}
               className="flex items-center gap-1.5 rounded-lg border border-border bg-white px-3.5 py-2 text-[13px] font-semibold text-foreground"
             >
-              <Plus size={15} /> New Category
+              <Plus size={15} /> Add type
             </button>
             <button
               onClick={() => setUploadOpen(true)}

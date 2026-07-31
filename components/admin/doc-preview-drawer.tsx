@@ -47,7 +47,7 @@ function FullDocPreview({
 
   return (
     <div className="flex justify-center">
-      <div className="w-[300px] overflow-hidden rounded-[10px] border border-border bg-white shadow-[0_4px_20px_rgba(0,0,0,0.1)]">
+      <div className="w-[300px] overflow-hidden rounded-lg border border-border bg-white shadow-[0_4px_20px_rgba(0,0,0,0.1)]">
         <div className="flex min-h-[200px] items-center justify-center bg-gray-50">
           {showPdf ? (
             <PdfThumbnail url={storageUrl!} pageNumber={1} width={300} />
@@ -184,7 +184,7 @@ export function DocPreviewDrawer({
             {metadataItems.map(({ label, value, mono }) => (
               <div
                 key={label}
-                className="rounded-lg border border-border bg-[#F9F7FC] px-3.5 py-2.5"
+                className="rounded-lg border border-border bg-muted px-3.5 py-2.5"
               >
                 <div className="mb-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-muted-foreground">
                   {label}
@@ -198,7 +198,7 @@ export function DocPreviewDrawer({
             ))}
           </div>
 
-          <div className="rounded-[10px] border border-border bg-[#F9F7FC] px-4 py-3.5">
+          <div className="rounded-lg border border-border bg-muted px-4 py-3.5">
             <div className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
               Sample Indexed Chunk
             </div>

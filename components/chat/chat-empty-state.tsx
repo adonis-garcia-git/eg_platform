@@ -23,19 +23,21 @@ export function ChatEmptyState({ onSuggestionClick }: ChatEmptyStateProps) {
       <p className="mt-1 text-[13px] font-medium text-primary">
         Every answer is cited from official course materials.
       </p>
-      <div className="mt-8 grid w-full max-w-lg grid-cols-1 gap-2.5 sm:grid-cols-2">
-        {SUGGESTIONS.map((suggestion) => (
-          <button
-            key={suggestion}
-            onClick={() => onSuggestionClick(suggestion)}
-            className="rounded-[10px] border border-border bg-white p-3 text-left transition-all hover:border-primary hover:shadow-md"
-          >
-            <span className="mb-1 block text-[11px] font-bold text-primary">
-              Try asking
-            </span>
-            <span className="text-[13px] text-foreground">{suggestion}</span>
-          </button>
-        ))}
+      <div className="mt-8 w-full max-w-lg">
+        <div className="mb-2 text-left text-[11px] font-bold uppercase tracking-wide text-primary">
+          Try asking
+        </div>
+        <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {SUGGESTIONS.map((suggestion) => (
+            <button
+              key={suggestion}
+              onClick={() => onSuggestionClick(suggestion)}
+              className="rounded-lg border border-border bg-white p-3 text-left transition-all hover:border-primary hover:shadow-md"
+            >
+              <span className="text-[13px] text-foreground">{suggestion}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

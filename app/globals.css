@@ -36,12 +36,15 @@
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* NYU Brand Colors */
+  /* NYU Brand Colors — single source of truth (also emitted as :root vars) */
   --color-nyu-violet: #57068C;
-  --color-nyu-violet-light: #EEE6F3;
-  --color-nyu-violet-dark: #3D0463;
+  --color-nyu-violet-mid: #3D0463;
+  --color-nyu-violet-light: #EDE9FE;
+  --color-nyu-violet-pale: #F9F7FC;
+  --color-nyu-violet-muted: #C4A8E0;
   --color-nyu-teal: #00B8A2;
   --color-nyu-teal-light: #E6F9F6;
   --color-nyu-magenta: #FB0F78;
@@ -63,31 +66,24 @@
 :root {
   --radius: 0.625rem;
 
-  /* NYU Brand */
-  --color-nyu-violet:       #57068C;
-  --color-nyu-violet-mid:   #3D0463;
-  --color-nyu-violet-light: #EDE9FE;
-  --color-nyu-violet-pale:  #F9F7FC;
-  --color-nyu-violet-muted: #C4A8E0;
-
-  /* shadcn/ui base tokens */
+  /* shadcn/ui base tokens — violet-tinted neutrals per UI_SPEC */
   --background:              #FFFFFF;
-  --foreground:              #111827;
+  --foreground:              #1A1523;
   --card:                    #FFFFFF;
-  --card-foreground:         #111827;
+  --card-foreground:         #1A1523;
   --popover:                 #FFFFFF;
-  --popover-foreground:      #111827;
+  --popover-foreground:      #1A1523;
   --primary:                 #57068C;
   --primary-foreground:      #FFFFFF;
   --secondary:               #F4F0FA;
-  --secondary-foreground:    #111827;
+  --secondary-foreground:    #1A1523;
   --muted:                   #F9F7FC;
-  --muted-foreground:        #6B7280;
+  --muted-foreground:        #6B6478;
   --accent:                  #EDE9FE;
   --accent-foreground:       #57068C;
   --destructive:             #DC2626;
   --destructive-foreground:  #FFFFFF;
-  --border:                  #E5E7EB;
+  --border:                  #E5E1EA;
   --input:                   #FFFFFF;
   --ring:                    #57068C;
 

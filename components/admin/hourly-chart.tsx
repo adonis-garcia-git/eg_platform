@@ -10,7 +10,7 @@ import {
   YAxis,
 } from "recharts";
 
-const PEAK_FILL = "#57068C";
+const PEAK_FILL = "var(--chart-1)";
 const OFF_FILL = "#DDD6FE";
 const PEAK_START = 8;
 const PEAK_END = 17;

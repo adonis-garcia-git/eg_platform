@@ -118,9 +118,9 @@ export default function HealthPage() {
     services?.filter((s) => s.status !== "healthy").length ?? 0;
 
   return (
-    <div className="min-h-screen bg-[#F4F0FA]">
+    <div className="min-h-screen bg-secondary">
       <AdminHeader
-        title="System Health"
+        title="System health"
         subtitle="Live status of every service Eggbert depends on"
         actions={
           <button

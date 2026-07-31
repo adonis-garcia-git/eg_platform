@@ -2,10 +2,10 @@
 
 import { Skeleton } from "@/components/ui/skeleton";
 
-const FALLBACK_COLORS = ["#57068C", "#1D4ED8", "#15803D", "#B45309", "#BE123C"];
+const FALLBACK_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
 const TYPE_COLORS: Record<string, string> = {
-  Syllabus: "#57068C",
+  Syllabus: "var(--chart-1)",
   "Lab Manual": "#1D4ED8",
   Lecture: "#15803D",
   Lab: "#B45309",

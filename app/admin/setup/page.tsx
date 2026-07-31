@@ -166,7 +166,7 @@ export default function SetupPage() {
       value: ((documents ?? []).reduce((sum, d) => sum + d.chunkCount, 0) || 0)
         .toLocaleString(),
       sub: "indexed chunks",
-      color: "#57068C",
+      color: "var(--primary)",
     },
     {
       label: "Flagged answers",
@@ -204,10 +204,10 @@ export default function SetupPage() {
   const nextStep = steps.find((s) => !s.done);
 
   return (
-    <div className="min-h-screen bg-[#F4F0FA]">
+    <div className="min-h-screen bg-secondary">
       <AdminHeader
-        title="Setup Checklist"
-        subtitle="Get Eggbert ready for your EG 1004 students"
+        title="Setup checklist"
+        subtitle={`Get Eggbert ready for your ${course?.code ?? "course"} students`}
       />
 
       <div className="flex flex-col gap-6 p-8">
@@ -234,7 +234,7 @@ export default function SetupPage() {
                 cy="45"
                 r="38"
                 fill="none"
-                stroke={allDone ? "#16A34A" : "#57068C"}
+                stroke={allDone ? "#16A34A" : "var(--primary)"}
                 strokeWidth="8"
                 strokeDasharray={2 * Math.PI * 38}
                 strokeDashoffset={ringDashOffset}
@@ -246,7 +246,7 @@ export default function SetupPage() {
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span
                 className="text-xl font-extrabold leading-none"
-                style={{ color: allDone ? "#16A34A" : "#57068C" }}
+                style={{ color: allDone ? "#16A34A" : "var(--primary)" }}
               >
                 {pct}%
               </span>
@@ -270,7 +270,7 @@ export default function SetupPage() {
                 className="h-full rounded-full transition-[width] duration-500"
                 style={{
                   width: `${pct}%`,
-                  background: allDone ? "#16A34A" : "#57068C",
+                  background: allDone ? "#16A34A" : "var(--primary)",
                 }}
               />
             </div>
@@ -371,7 +371,7 @@ export default function SetupPage() {
               </div>
             ))}
 
-            <div className="rounded-[10px] border border-sky-200 bg-sky-50 px-4 py-3.5 text-[13px] leading-relaxed text-sky-800">
+            <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3.5 text-[13px] leading-relaxed text-sky-800">
               <strong>Need help?</strong> Check the platform documentation or
               contact your NYU Tandon IT coordinator.
             </div>

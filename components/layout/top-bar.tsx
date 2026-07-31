@@ -18,15 +18,16 @@ import { cn, sanitizeChatTitle } from "@/lib/utils";
 const ADMIN_PAGE_LABELS: Record<string, string> = {
   "/admin/dashboard": "Dashboard",
   "/admin/documents": "Documents",
-  "/admin/review": "Query Review",
+  "/admin/review": "Query review",
+  "/admin/questions": "Questions",
   "/admin/playground": "Playground",
-  "/admin/health": "System Health",
+  "/admin/eval": "Evaluation",
+  "/admin/weak-spots": "Weak spots",
+  "/admin/health": "System health",
   "/admin/setup": "Setup",
   "/admin/users": "Users",
   "/admin/settings": "Settings",
 };
-
-const COURSE_BADGE = "EG 1004 · Spring 2026";
 
 function EditableChatTitle({ id }: { id: string }) {
   const convId = id as Id<"conversations">;
@@ -157,24 +158,27 @@ export function TopBar() {
   const router = useRouter();
   const pathname = usePathname();
   const isAdmin = pathname.startsWith("/admin");
+  const course = useQuery(api.courses.getActive);
 
-  let leftLabel: React.ReactNode = "New conversation";
+  // Admin pages get a breadcrumb (the page's h1 lives in the white band
+  // below — the top bar keeps location context only).
+  let leftLabel: React.ReactNode = null;
   if (isAdmin) {
     leftLabel = (
-      <span className="truncate text-sm font-medium text-white">
-        {getAdminLabel(pathname)}
+      <span className="flex min-w-0 items-center gap-1.5 text-sm text-white">
+        <span className="shrink-0 text-white/60">Admin</span>
+        <span className="shrink-0 text-white/40">/</span>
+        <span className="truncate font-medium">{getAdminLabel(pathname)}</span>
       </span>
     );
   } else if (pathname.startsWith("/chat/")) {
     const id = pathname.split("/chat/")[1];
-    leftLabel = id ? (
-      <EditableChatTitle id={id} />
-    ) : (
-      <span className="truncate text-sm font-medium text-white">New conversation</span>
-    );
-  } else {
+    leftLabel = id ? <EditableChatTitle id={id} /> : null;
+  } else if (pathname === "/me") {
     leftLabel = (
-      <span className="truncate text-sm font-medium text-white">New conversation</span>
+      <span className="truncate text-sm font-medium text-white">
+        My progress
+      </span>
     );
   }
 
@@ -189,16 +193,19 @@ export function TopBar() {
     </Button>
   ) : null;
 
+  const courseBadge = course
+    ? `${course.code}${course.semester ? ` · ${course.semester}` : ""}`
+    : null;
+
   return (
-    <header
-      className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b border-white/10 px-4 sm:gap-4 sm:px-6"
-      style={{ backgroundColor: "#57068C" }}
-    >
+    <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b border-white/10 bg-sidebar px-4 sm:gap-4 sm:px-6">
       <MobileNav mode={isAdmin ? "admin" : "student"} />
       <div className="min-w-0 flex-1">{leftLabel}</div>
-      <span className="hidden rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white sm:inline-block">
-        {COURSE_BADGE}
-      </span>
+      {courseBadge && (
+        <span className="hidden rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white sm:inline-block">
+          {courseBadge}
+        </span>
+      )}
       {cta}
     </header>
   );

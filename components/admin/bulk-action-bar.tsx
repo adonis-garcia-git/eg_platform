@@ -20,7 +20,7 @@ export function BulkActionBar({
   onClear,
 }: BulkActionBarProps) {
   return (
-    <div className="animate-fade-in-up flex items-center gap-2.5 rounded-[10px] border border-violet-200 bg-violet-100 px-4 py-3">
+    <div className="animate-fade-in-up flex items-center gap-2.5 rounded-lg border border-violet-200 bg-violet-100 px-4 py-3">
       <span className="text-sm font-bold text-primary">{count} selected</span>
       <div className="h-4 w-px bg-violet-200" />
       <button

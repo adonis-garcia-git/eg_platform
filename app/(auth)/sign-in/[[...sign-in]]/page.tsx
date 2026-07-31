@@ -58,11 +58,11 @@ function SignInContent() {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F4F0FA]">
+    <div className="flex min-h-screen bg-secondary">
       {/* Left brand panel */}
       <aside
         className="relative hidden w-[420px] shrink-0 flex-col overflow-hidden p-12 md:flex"
-        style={{ background: "#57068C" }}
+        style={{ background: "var(--primary)" }}
       >
         <div className="pointer-events-none absolute -right-[100px] -top-[100px] h-[380px] w-[380px] rounded-full border border-white/[0.08]" />
         <div className="pointer-events-none absolute -left-[60px] bottom-20 h-[260px] w-[260px] rounded-full border border-white/[0.06]" />
@@ -131,7 +131,7 @@ function SignInContent() {
           </p>
 
           {/* Role toggle */}
-          <div className="mb-6 flex gap-1 rounded-[10px] bg-gray-100 p-1">
+          <div className="mb-6 flex gap-1 rounded-lg bg-gray-100 p-1">
             {(
               [
                 ["student", "I'm a Student"],
@@ -168,7 +168,7 @@ function SignInContent() {
             type="button"
             onClick={handleSso}
             disabled={!isLoaded}
-            className="flex w-full items-center justify-center gap-2.5 rounded-[10px] border border-border bg-white px-4 py-3 text-sm font-semibold text-foreground transition-all hover:border-primary hover:shadow-[0_0_0_3px_rgba(87,6,140,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-border bg-white px-4 py-3 text-sm font-semibold text-foreground transition-all hover:border-primary hover:shadow-[0_0_0_3px_rgba(87,6,140,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
               <path
@@ -197,7 +197,7 @@ function SignInContent() {
           </p>
 
           {role === "admin" && (
-            <div className="mt-4 rounded-[9px] border border-violet-200 bg-violet-50 px-3.5 py-3 text-xs leading-relaxed text-violet-800">
+            <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50 px-3.5 py-3 text-xs leading-relaxed text-violet-800">
               Admin access is restricted to authorized EG 1004 course staff.
               Contact your department coordinator to request access.
             </div>

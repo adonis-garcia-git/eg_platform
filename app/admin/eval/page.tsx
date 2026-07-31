@@ -6,6 +6,7 @@ import { Loader2, Play, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { AdminHeader } from "@/components/admin/admin-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -182,15 +183,12 @@ export default function EvalPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Evaluation</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Measure retrieval and answer quality against a fixed set of golden
-          questions. Run the suite after any prompt, model, or retrieval change
-          and compare runs to catch regressions before students do.
-        </p>
-      </div>
+    <div className="min-h-screen bg-secondary">
+      <AdminHeader
+        title="Evaluation"
+        subtitle="Measure retrieval and answer quality against a fixed set of golden questions. Run the suite after any prompt, model, or retrieval change and compare runs to catch regressions before students do."
+      />
+      <div className="space-y-6 p-4 sm:p-8">
 
       {/* ── Run controls ───────────────────────────────── */}
       <Card>
@@ -429,6 +427,7 @@ export default function EvalPage() {
           )}
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

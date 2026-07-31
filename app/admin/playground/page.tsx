@@ -59,7 +59,7 @@ export default function PlaygroundPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-[#F4F0FA]">
+    <div className="flex h-screen flex-col bg-secondary">
       <AdminHeader
         title="Playground"
         subtitle="Test the retrieval pipeline against the indexed corpus"
@@ -76,7 +76,7 @@ export default function PlaygroundPage() {
               onChange={(e) => setQuery(e.target.value)}
               rows={4}
               placeholder="e.g. What is the grading breakdown for EG 1004?"
-              className="w-full resize-y rounded-[10px] border-[1.5px] border-violet-200 bg-white px-3 py-2.5 text-[13px] leading-relaxed outline-none focus:border-primary"
+              className="w-full resize-y rounded-lg border-[1.5px] border-violet-200 bg-white px-3 py-2.5 text-[13px] leading-relaxed outline-none focus:border-primary"
             />
           </div>
 
@@ -240,7 +240,7 @@ function SliderField({
         max={max}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full cursor-pointer accent-[#57068C]"
+        className="w-full cursor-pointer accent-primary"
       />
       <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>
     </div>

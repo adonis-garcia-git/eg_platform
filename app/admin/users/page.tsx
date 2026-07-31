@@ -38,14 +38,14 @@ const ROLE_BADGE: Record<
   { bg: string; text: string; label: string; Icon: typeof UserIcon }
 > = {
   student: {
-    bg: "#F4F0FA",
-    text: "#6B7280",
+    bg: "var(--secondary)",
+    text: "var(--muted-foreground)",
     label: "Student",
     Icon: UserIcon,
   },
   admin: {
-    bg: "#EDE9FE",
-    text: "#57068C",
+    bg: "var(--accent)",
+    text: "var(--primary)",
     label: "Admin",
     Icon: Shield,
   },
@@ -159,7 +159,7 @@ export default function UsersPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F0FA]">
+    <div className="min-h-screen bg-secondary">
       <AdminHeader
         title="Users"
         subtitle="Manage roles, bans, and accounts for everyone signed in to the platform"
@@ -209,7 +209,7 @@ export default function UsersPage() {
           ) : (
             <table className="w-full min-w-[720px] border-collapse">
               <thead>
-                <tr className="bg-[#FAFAFA]">
+                <tr className="bg-muted/60">
                   {["User", "Email", "Role", "Last seen", "Actions"].map(
                     (h) => (
                       <th
@@ -233,9 +233,9 @@ export default function UsersPage() {
                     <tr
                       key={u._id}
                       className={cn(
-                        "transition-colors hover:bg-[#FAF8FE]",
+                        "transition-colors hover:bg-muted/50",
                         i < (filtered?.length ?? 0) - 1 &&
-                          "border-b border-[#F9FAFB]",
+                          "border-b border-border/40",
                         u.banned && "opacity-60"
                       )}
                     >
@@ -353,7 +353,7 @@ export default function UsersPage() {
           )}
         </div>
 
-        <div className="rounded-[10px] border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800">
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800">
           {canMutate ? (
             <>
               Role changes apply to <strong>both Clerk and Convex</strong>{" "}

@@ -13,6 +13,7 @@ import {
   FlaskConical,
   Lock,
   LogOut,
+  MessageCircleQuestion,
   Plus,
   Settings,
   Sparkles,
@@ -40,18 +41,16 @@ type AdminNavItem = {
 const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin/dashboard", label: "Dashboard", icon: BarChart3 },
   { href: "/admin/documents", label: "Documents", icon: FileText },
-  { href: "/admin/review", label: "Query Review", icon: Star },
+  { href: "/admin/review", label: "Query review", icon: Star },
+  { href: "/admin/questions", label: "Questions", icon: MessageCircleQuestion },
   { href: "/admin/playground", label: "Playground", icon: FlaskConical },
   { href: "/admin/eval", label: "Evaluation", icon: Target },
-  { href: "/admin/weak-spots", label: "Weak Spots", icon: TrendingDown },
-  { href: "/admin/health", label: "System Health", icon: Activity },
+  { href: "/admin/weak-spots", label: "Weak spots", icon: TrendingDown },
+  { href: "/admin/health", label: "System health", icon: Activity },
   { href: "/admin/setup", label: "Setup", icon: CheckSquare },
   { href: "/admin/users", label: "Users", icon: UsersIcon },
   { href: "/admin/settings", label: "Settings", icon: Settings, superadminOnly: true },
 ];
-
-const SIDEBAR_BG = "#57068C";
-const MUTED = "#C4A8E0";
 
 function RoleToggle({ mode }: { mode: SidebarMode }) {
   const router = useRouter();
@@ -74,9 +73,8 @@ function RoleToggle({ mode }: { mode: SidebarMode }) {
             "flex flex-1 items-center justify-center rounded-md py-1 text-xs font-semibold transition-colors",
             mode === "student"
               ? "bg-white/20 text-white"
-              : "text-[color:var(--sidebar-muted-text)] hover:bg-white/10"
+              : "text-sidebar-muted hover:bg-white/10"
           )}
-          style={{ color: mode === "student" ? "#FFFFFF" : MUTED }}
         >
           Student
         </button>
@@ -91,14 +89,11 @@ function RoleToggle({ mode }: { mode: SidebarMode }) {
             "flex flex-1 items-center justify-center gap-1 rounded-md py-1 text-xs font-semibold transition-colors",
             mode === "admin" && !adminLocked
               ? "bg-white/20 text-white"
-              : adminLocked
-                ? "cursor-not-allowed opacity-30"
-                : "hover:bg-white/10"
+              : cn(
+                  "text-sidebar-muted",
+                  adminLocked ? "cursor-not-allowed opacity-30" : "hover:bg-white/10"
+                )
           )}
-          style={{
-            color:
-              mode === "admin" && !adminLocked ? "#FFFFFF" : MUTED,
-          }}
         >
           Admin
           {adminLocked && <Lock className="h-2.5 w-2.5" />}
@@ -139,9 +134,8 @@ function AdminNav() {
               "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
               active
                 ? "bg-white/15 font-semibold text-white"
-                : "hover:bg-white/[0.08]"
+                : "text-sidebar-muted hover:bg-white/[0.08]"
             )}
-            style={{ color: active ? "#FFFFFF" : MUTED }}
           >
             <Icon className="h-[17px] w-[17px] shrink-0" />
             <span className="truncate">{item.label}</span>
@@ -189,7 +183,7 @@ function StudentHistory() {
         className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.08] py-2 text-sm font-bold text-white transition-colors hover:bg-white/[0.14]"
       >
         <Plus className="h-3.5 w-3.5" />
-        New Chat
+        New chat
       </button>
 
       <Link
@@ -198,18 +192,14 @@ function StudentHistory() {
           "mt-1.5 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
           pathname === "/me"
             ? "bg-white/15 font-semibold text-white"
-            : "hover:bg-white/[0.08]"
+            : "text-sidebar-muted hover:bg-white/[0.08]"
         )}
-        style={{ color: pathname === "/me" ? "#FFFFFF" : MUTED }}
       >
         <Sparkles className="h-[17px] w-[17px] shrink-0" />
         <span className="truncate">My progress</span>
       </Link>
 
-      <div
-        className="mt-3 mb-1 px-2.5 text-[10px] font-bold tracking-widest uppercase"
-        style={{ color: MUTED }}
-      >
+      <div className="mt-3 mb-1 px-2.5 text-[10px] font-bold tracking-widest uppercase text-sidebar-muted">
         Recent
       </div>
 
@@ -233,8 +223,10 @@ function StudentHistory() {
             )}
           >
             <div
-              className="truncate text-xs font-medium"
-              style={{ color: active ? "#FFFFFF" : MUTED }}
+              className={cn(
+                "truncate text-xs font-medium",
+                active ? "text-white" : "text-sidebar-muted"
+              )}
             >
               {sanitizeChatTitle(conv.title) || "Untitled"}
             </div>
@@ -266,10 +258,7 @@ function UserStrip() {
           <div className="truncate text-xs font-semibold text-white">
             {name}
           </div>
-          <div
-            className="text-[11px] capitalize"
-            style={{ color: MUTED }}
-          >
+          <div className="text-[11px] capitalize text-sidebar-muted">
             <SignedIn>{role}</SignedIn>
             <SignedOut>guest</SignedOut>
           </div>
@@ -277,8 +266,7 @@ function UserStrip() {
         <SignedIn>
           <SignOutButton>
             <button
-              className="shrink-0 p-0.5 transition-opacity hover:opacity-100"
-              style={{ color: MUTED }}
+              className="shrink-0 p-0.5 text-sidebar-muted opacity-70 transition-opacity hover:opacity-100"
               title="Sign out"
             >
               <LogOut className="h-[15px] w-[15px]" />
@@ -295,6 +283,10 @@ function UserStrip() {
  * mobile navigation sheet opened from the top bar.
  */
 export function SidebarContent({ mode }: { mode: SidebarMode }) {
+  // Course identity comes from the active course row — the same object
+  // the top-bar badge and admin subtitles read — never a hardcoded string.
+  const course = useQuery(api.courses.getActive);
+
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-white/[0.12] px-5 pt-5 pb-4">
@@ -306,11 +298,8 @@ export function SidebarContent({ mode }: { mode: SidebarMode }) {
           priority
           className="mb-1.5 block h-auto w-[160px]"
         />
-        <div
-          className="text-[11px] tracking-wide"
-          style={{ color: MUTED }}
-        >
-          EG 1004 · Course Assistant
+        <div className="text-[11px] tracking-wide text-sidebar-muted">
+          {course?.code ? `${course.code} · Course Assistant` : "Course Assistant"}
         </div>
       </div>
 
@@ -325,10 +314,7 @@ export function SidebarContent({ mode }: { mode: SidebarMode }) {
 
 export function PurpleSidebar({ mode }: { mode: SidebarMode }) {
   return (
-    <aside
-      className="hidden h-screen w-[220px] shrink-0 lg:block"
-      style={{ background: SIDEBAR_BG }}
-    >
+    <aside className="hidden h-screen w-[220px] shrink-0 bg-sidebar lg:block">
       <SidebarContent mode={mode} />
     </aside>
   );

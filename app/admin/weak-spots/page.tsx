@@ -22,7 +22,7 @@ export default function WeakSpotsPage() {
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <AdminHeader
-        title="Cohort weak spots"
+        title="Weak spots"
         subtitle="Topics students struggle with most, aggregated across the class. No individual student is identified."
       />
 

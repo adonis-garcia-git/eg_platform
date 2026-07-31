@@ -142,9 +142,9 @@ export default function QueryReviewPage() {
   ];
 
   return (
-    <div className="flex h-screen flex-col bg-[#F4F0FA]">
+    <div className="flex h-screen flex-col bg-secondary">
       <AdminHeader
-        title="Query Review"
+        title="Query review"
         subtitle="Flag poor answers, write corrections, and improve Eggbert's responses"
       />
 
@@ -275,7 +275,7 @@ export default function QueryReviewPage() {
                   onChange={(e) => setDraft(e.target.value)}
                   rows={6}
                   placeholder="Write the correct answer here. This will be saved as high-priority context for similar questions."
-                  className="w-full resize-y rounded-[10px] border-[1.5px] border-violet-200 px-4 py-3.5 text-sm leading-[1.65] text-foreground outline-none focus:border-primary"
+                  className="w-full resize-y rounded-lg border-[1.5px] border-violet-200 px-4 py-3.5 text-sm leading-[1.65] text-foreground outline-none focus:border-primary"
                 />
               </div>
 
@@ -305,7 +305,7 @@ export default function QueryReviewPage() {
                 </div>
               </div>
 
-              <div className="rounded-[10px] border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800">
+              <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-sky-800">
                 💡 Corrections are stored as high-confidence context and will
                 be prioritized in future retrievals for similar questions.
               </div>
@@ -315,7 +315,7 @@ export default function QueryReviewPage() {
                   onClick={handleSave}
                   disabled={saving || !draft.trim()}
                   className={cn(
-                    "flex flex-1 items-center justify-center gap-1.5 rounded-[9px] px-3 py-2.5 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                    "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                     savedFlash ? "bg-green-600" : "bg-primary"
                   )}
                 >
@@ -332,7 +332,7 @@ export default function QueryReviewPage() {
                 </button>
                 <button
                   onClick={handleDismiss}
-                  className="rounded-[9px] border border-border bg-white px-4 py-2.5 text-sm font-semibold text-muted-foreground"
+                  className="rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-semibold text-muted-foreground"
                 >
                   Dismiss
                 </button>

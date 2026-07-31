@@ -104,6 +104,7 @@ npm run typecheck        # TypeScript strict check
 - Dark mode is real: `.dark` token block in `app/globals.css` (violet-tinted dark neutrals), toggle in the TopBar, `color-scheme` set per theme. Semantic tokens flip; the purple shell (`bg-sidebar`, `bg-nyu-violet`) stays violet in both themes. Pair `bg-primary` with `text-primary-foreground` (primary is a light violet in dark). Inline style color maps use CSS `light-dark()`.
 - Chart styling comes only from `components/admin/chart-theme.tsx` (violet categorical ramp + shared axis/tooltip). Numerals render in `foreground`; color is reserved for semantic deltas/status.
 - Mobile-first responsive design; below `lg` navigation is the sheet drawer in the top bar, below `md` sources render as a bottom sheet
+- Mascot: none, by product decision (Jul 2026) after two rejected candidate rounds. "Eggbert" stays in copy only; avatar slots use the flat monogram `components/ui/assistant-badge.tsx`. Do not reintroduce a character graphic without an explicit decision
 
 ## External Docs Lookup — Use Nia First
 

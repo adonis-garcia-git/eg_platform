@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import { AlertTriangle, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { EggbertLogo } from "@/components/ui/eggbert-logo";
+import { AssistantBadge } from "@/components/ui/assistant-badge";
 import {
   SourceBadge,
   type SourceBadgeData,
@@ -402,7 +402,7 @@ export function ChatMessage({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-2.5">
-        <EggbertLogo size={32} />
+        <AssistantBadge size={32} />
         <div className="flex-1 rounded-[4px_12px_12px_12px] border border-border bg-card px-[18px] py-3.5 text-[15px] leading-relaxed">
           {!text && liveStage && <StageIndicator status={liveStage} />}
 

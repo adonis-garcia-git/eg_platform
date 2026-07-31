@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { ChevronRight, ExternalLink, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,11 +17,7 @@ import type { SourceBadgeData } from "@/components/ui/source-badge";
 
 const PdfThumbnail = dynamic(() => import("./pdf-thumbnail"), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-[180px] items-center justify-center bg-muted/40 text-xs text-muted-foreground">
-      Loading…
-    </div>
-  ),
+  loading: () => <div className="skeleton-shimmer h-full w-full" />,
 });
 
 interface ChatSourcesPanelProps {
@@ -80,8 +77,8 @@ export function ChatSourcesPanel({
       >
         <div
           className={cn(
-            "flex h-full w-[380px] max-w-[85vw] flex-col transition-transform duration-300 ease-out motion-reduce:transition-none",
-            open ? "translate-x-0" : "translate-x-full"
+            "flex h-full w-[380px] max-w-[85vw] flex-col transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
+            open ? "translate-x-0 opacity-100" : "translate-x-full opacity-0"
           )}
         >
           <header className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -112,6 +109,7 @@ export function ChatSourcesPanel({
 }
 
 function SourceCard({ source }: { source: SourceBadgeData }) {
+  const [thumbLoaded, setThumbLoaded] = useState(false);
   const driveThumbnailUrl = source.driveFileId
     ? `https://drive.google.com/thumbnail?id=${source.driveFileId}&sz=w800`
     : null;
@@ -130,21 +128,30 @@ function SourceCard({ source }: { source: SourceBadgeData }) {
       onClick={handleOpen}
       disabled={!openLink}
       className={cn(
-        "group flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left shadow-sm transition-all",
-        openLink
-          ? "cursor-pointer hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
-          : "cursor-default"
+        "group flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left shadow-sm",
+        openLink ? "elev-raise cursor-pointer" : "cursor-default"
       )}
     >
-      <div className="flex min-h-[180px] items-center justify-center overflow-hidden border-b border-border bg-muted/30">
+      {/* 16:9 crop cap — tall page thumbs crop from the top instead of
+          stretching the card; shimmer holds the space while they load. */}
+      <div className="relative aspect-video w-full overflow-hidden border-b border-border bg-muted/30">
         {driveThumbnailUrl ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            src={driveThumbnailUrl}
-            alt={source.documentTitle}
-            referrerPolicy="no-referrer"
-            className="max-h-[260px] w-full object-contain"
-          />
+          <>
+            {!thumbLoaded && (
+              <div className="skeleton-shimmer absolute inset-0" />
+            )}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={driveThumbnailUrl}
+              alt={source.documentTitle}
+              referrerPolicy="no-referrer"
+              onLoad={() => setThumbLoaded(true)}
+              className={cn(
+                "h-full w-full object-cover object-top transition-opacity duration-300 motion-reduce:transition-none",
+                thumbLoaded ? "opacity-100" : "opacity-0"
+              )}
+            />
+          </>
         ) : isPdf && source.storageUrl ? (
           <PdfThumbnail
             url={source.storageUrl}
@@ -152,10 +159,15 @@ function SourceCard({ source }: { source: SourceBadgeData }) {
             width={344}
           />
         ) : (
-          <div className="flex flex-col items-center gap-1.5 px-4 py-12 text-muted-foreground">
+          <div className="flex h-full flex-col items-center justify-center gap-1.5 px-4 text-muted-foreground">
             <FileText size={24} aria-hidden />
             <p className="text-[11px]">No preview</p>
           </div>
+        )}
+        {source.page !== undefined && (
+          <span className="absolute bottom-2 right-2 rounded-md bg-foreground/75 px-1.5 py-0.5 text-[10px] font-semibold text-background">
+            p. {source.page}
+          </span>
         )}
       </div>
       <div className="flex flex-col gap-1 px-3.5 py-3">

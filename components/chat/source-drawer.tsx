@@ -19,11 +19,7 @@ import type { SourceBadgeData } from "@/components/ui/source-badge";
 
 const PdfThumbnail = dynamic(() => import("./pdf-thumbnail"), {
   ssr: false,
-  loading: () => (
-    <div className="flex items-center justify-center py-16 text-muted-foreground">
-      <span className="text-sm">Loading preview…</span>
-    </div>
-  ),
+  loading: () => <div className="skeleton-shimmer h-[320px] w-full" />,
 });
 
 const SNIPPET_MAX = 280;

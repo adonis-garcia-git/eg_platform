@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AlertTriangle, Check } from "lucide-react";
@@ -93,12 +93,111 @@ function StageIndicator({ status }: { status: StatusPart["data"] }) {
         {[0, 150, 300].map((delay) => (
           <span
             key={delay}
-            className="h-1.5 w-1.5 animate-bounce-dot rounded-full bg-primary"
+            className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-primary"
             style={{ animationDelay: `${delay}ms` }}
           />
         ))}
       </span>
     </span>
+  );
+}
+
+type DocGroup = {
+  key: string;
+  displayIndex: number;
+  sources: SourceBadgeData[];
+  allVerified: boolean;
+  anyUnverified: boolean;
+};
+
+/**
+ * Source chips with a crossfade: when the verification pass drops a
+ * document, its chip fades out for ~200ms instead of vanishing while the
+ * survivors renumber. New chips keep the existing fade-in-up mount.
+ */
+function CitationChips({
+  groups,
+  hasIndexed,
+  onOpen,
+}: {
+  groups: DocGroup[];
+  hasIndexed: boolean;
+  onOpen: (source: SourceBadgeData) => void;
+}) {
+  const signature = useMemo(
+    () => groups.map((g) => `${g.key}:${g.displayIndex}`).join("|"),
+    [groups]
+  );
+  const [rendered, setRendered] = useState<{
+    groups: DocGroup[];
+    leaving: Set<string>;
+  }>({ groups, leaving: new Set() });
+  const groupsRef = useRef(groups);
+  groupsRef.current = groups;
+
+  useEffect(() => {
+    const next = groupsRef.current;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setRendered((prev) => {
+      const nextKeys = new Set(next.map((g) => g.key));
+      const gone = prev.groups.filter((g) => !nextKeys.has(g.key));
+      if (gone.length === 0) return { groups: next, leaving: new Set() };
+      timer = setTimeout(() => {
+        if (!cancelled) setRendered({ groups: next, leaving: new Set() });
+      }, 200);
+      return {
+        groups: [...next, ...gone],
+        leaving: new Set(gone.map((g) => g.key)),
+      };
+    });
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [signature]);
+
+  if (rendered.groups.length === 0) return null;
+
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {rendered.groups.map((group) => {
+        const first = group.sources[0];
+        const isLeaving = rendered.leaving.has(group.key);
+        return (
+          <span
+            key={group.key}
+            className={cn(
+              isLeaving
+                ? "pointer-events-none animate-chip-out"
+                : "animate-fade-in-up"
+            )}
+          >
+            <SourceBadge
+              documentId={first.documentId}
+              documentTitle={first.documentTitle}
+              page={group.sources.length === 1 ? first.page : undefined}
+              snippet={first.snippet}
+              driveWebViewLink={first.driveWebViewLink}
+              driveFileId={first.driveFileId}
+              mimeType={first.mimeType}
+              index={hasIndexed ? group.displayIndex : undefined}
+              count={group.sources.length}
+              verified={
+                hasIndexed
+                  ? group.anyUnverified
+                    ? false
+                    : group.allVerified
+                      ? true
+                      : undefined
+                  : undefined
+              }
+              onClick={() => onOpen(first)}
+            />
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
@@ -231,13 +330,6 @@ export function ChatMessage({
   // visible marker shows the document's display number — after the
   // verification pass drops unverified citations, the numbering the student
   // sees stays gapless and matches the chips below.
-  type DocGroup = {
-    key: string;
-    displayIndex: number;
-    sources: SourceBadgeData[];
-    allVerified: boolean;
-    anyUnverified: boolean;
-  };
   const docGroups: DocGroup[] = [];
   const groupByKey = new Map<string, DocGroup>();
   const displayIndexByOriginal = new Map<number, number>();
@@ -356,38 +448,11 @@ export function ChatMessage({
             </ReactMarkdown>
           </div>
 
-          {docGroups.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {docGroups.map((group) => {
-                const first = group.sources[0];
-                return (
-                  <span key={group.key} className="animate-fade-in-up">
-                    <SourceBadge
-                      documentId={first.documentId}
-                      documentTitle={first.documentTitle}
-                      page={group.sources.length === 1 ? first.page : undefined}
-                      snippet={first.snippet}
-                      driveWebViewLink={first.driveWebViewLink}
-                      driveFileId={first.driveFileId}
-                      mimeType={first.mimeType}
-                      index={hasIndexed ? group.displayIndex : undefined}
-                      count={group.sources.length}
-                      verified={
-                        hasIndexed
-                          ? group.anyUnverified
-                            ? false
-                            : group.allVerified
-                              ? true
-                              : undefined
-                          : undefined
-                      }
-                      onClick={() => setOpenSource(first)}
-                    />
-                  </span>
-                );
-              })}
-            </div>
-          )}
+          <CitationChips
+            groups={docGroups}
+            hasIndexed={hasIndexed}
+            onOpen={setOpenSource}
+          />
 
           {/* Verification note sits below the answer, next to the source
               chips it describes — never as the answer's opening line. */}

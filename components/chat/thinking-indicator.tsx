@@ -20,15 +20,15 @@ export function ThinkingIndicator() {
         </span>
         <span className="flex items-center gap-1">
           <span
-            className="h-1.5 w-1.5 animate-bounce-dot rounded-full bg-primary"
+            className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-primary"
             style={{ animationDelay: "0ms" }}
           />
           <span
-            className="h-1.5 w-1.5 animate-bounce-dot rounded-full bg-primary"
+            className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-primary"
             style={{ animationDelay: "150ms" }}
           />
           <span
-            className="h-1.5 w-1.5 animate-bounce-dot rounded-full bg-primary"
+            className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-primary"
             style={{ animationDelay: "300ms" }}
           />
         </span>

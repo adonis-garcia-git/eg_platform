@@ -5,6 +5,8 @@ import {
   internalMutation,
   action,
 } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { requireAdmin } from "./authHelpers";
@@ -53,6 +55,30 @@ export const listByStatus = query({
   },
 });
 
+// ── Drive-managed guard ───────────────────────────────────────
+
+/**
+ * A document is Drive-managed (read-only in admin surfaces) when it is
+ * linked to a Drive file and continuous sync is enabled for its course.
+ * Legacy one-shot ingests count too; disabling sync releases them.
+ */
+async function assertNotDriveManaged(
+  ctx: { db: MutationCtx["db"] },
+  doc: Doc<"documents">,
+  operation: string
+) {
+  if (!doc.driveFileId) return;
+  const syncState = await ctx.db
+    .query("driveSyncState")
+    .withIndex("by_course", (q) => q.eq("courseId", doc.courseId))
+    .unique();
+  if (syncState?.enabled) {
+    throw new Error(
+      `"${doc.title}" is managed by Drive sync — ${operation} it in the Drive folder instead`
+    );
+  }
+}
+
 // ── Public Mutations ──────────────────────────────────────────
 
 export const generateUploadUrl = mutation({
@@ -98,6 +124,7 @@ export const create = mutation({
       driveModifiedTime: args.driveModifiedTime,
       mimeType: args.mimeType,
       pageCount: args.pageCount,
+      source: "manual",
       uploadedBy: args.uploadedBy,
       uploadedAt: now,
       updatedAt: now,
@@ -150,6 +177,7 @@ export const removeMany = mutation({
     for (const id of args.documentIds) {
       const doc = await ctx.db.get(id);
       if (!doc) continue;
+      await assertNotDriveManaged(ctx, doc, "delete");
 
       const chunks = await ctx.db
         .query("chunks")
@@ -185,6 +213,7 @@ export const remove = mutation({
     if (!doc) {
       throw new Error("Document not found");
     }
+    await assertNotDriveManaged(ctx, doc, "delete");
 
     // Delete all chunks for this document
     const chunks = await ctx.db
@@ -239,6 +268,7 @@ export const rename = mutation({
     await requireAdmin(ctx);
     const doc = await ctx.db.get(args.documentId);
     if (!doc) throw new Error("Document not found");
+    await assertNotDriveManaged(ctx, doc, "rename");
     const title = cleanDocumentTitle(args.title);
     if (!title) throw new Error("Title cannot be empty");
     await ctx.db.patch(args.documentId, {
@@ -428,6 +458,7 @@ export const createFromDrive = mutation({
         driveModifiedTime: args.driveModifiedTime,
         mimeType: args.mimeType,
         pageCount: args.pageCount,
+        source: "drive",
         errorMessage: undefined,
         updatedAt: now,
       });
@@ -460,6 +491,7 @@ export const createFromDrive = mutation({
       driveModifiedTime: args.driveModifiedTime,
       mimeType: args.mimeType,
       pageCount: args.pageCount,
+      source: "drive",
       uploadedBy: args.uploadedBy,
       uploadedAt: now,
       updatedAt: now,
@@ -535,6 +567,7 @@ export const createFromLocal = mutation({
       localFileHash: args.localFileHash,
       originalFileName: args.originalFileName,
       originalMimeType: args.originalMimeType,
+      source: "manual",
       uploadedBy: args.uploadedBy,
       uploadedAt: now,
       updatedAt: now,

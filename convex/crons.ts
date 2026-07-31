@@ -19,6 +19,14 @@ crons.interval(
   internal.prewarm.runAll
 );
 
+// Continuous Drive folder sync (delta polling via the Changes API).
+// Off-minute on purpose — keeps the burst clear of on-the-hour crons.
+crons.cron(
+  "drive delta sync",
+  "4,19,34,49 * * * *",
+  internal.driveSync.runAll
+);
+
 crons.interval(
   "clean old rate limit entries",
   { hours: 24 },

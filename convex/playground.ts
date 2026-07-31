@@ -228,7 +228,8 @@ export const testQuery = action({
         internal.chunks.getById,
         { id: chunkId as never }
       );
-      if (!chunk) continue;
+      // Pending chunks are staged replacements mid-swap — never serve them.
+      if (!chunk || chunk.pending) continue;
       const doc: Doc<"documents"> | null = await ctx.runQuery(
         internal.documents.getInternal,
         { id: chunk.documentId }

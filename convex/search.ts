@@ -31,7 +31,8 @@ export const vectorSearch = action({
           internal.chunks.getById,
           { id: result._id }
         );
-        if (!chunk) return null;
+        // Pending chunks are staged replacements mid-swap — never serve them.
+        if (!chunk || chunk.pending) return null;
 
         const doc: Doc<"documents"> | null = await ctx.runQuery(
           internal.documents.getInternal,
@@ -129,7 +130,7 @@ export const testSearch = action({
         internal.chunks.getById,
         { id: result._id }
       );
-      if (!chunk) continue;
+      if (!chunk || chunk.pending) continue;
 
       const doc: Doc<"documents"> | null = await ctx.runQuery(
         internal.documents.getInternal,

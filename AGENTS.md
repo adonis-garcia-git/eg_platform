@@ -128,6 +128,7 @@ See `docs/NIA_SOURCES.md` for project-specific sources to index and tracking.
 - UI/UX design spec: `docs/UI_SPEC.md`
 - Deployment & handoff: `docs/DEPLOYMENT.md`
 - Nia sources & lookup workflow: `docs/NIA_SOURCES.md`
+- Continuous Drive folder sync (cron delta polling, atomic chunk swap, mass-deletion rail, drive-managed docs): `docs/DRIVE_SYNC.md`. Pure delta engine + mock live in `lib/drive-sync/` with `npm test` (vitest) coverage; the sync action is `convex/driveSync.ts`. Needs `GOOGLE_SERVICE_ACCOUNT_JSON` on the Convex deployment.
 
 ## Testing & Verification
 

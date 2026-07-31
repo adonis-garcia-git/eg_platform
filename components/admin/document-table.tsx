@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { format, formatDistanceToNow } from "date-fns";
-import { Eye, FileText, Pencil, Trash2 } from "lucide-react";
+import {
+  Eye,
+  ExternalLink,
+  FileText,
+  FolderSync,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DocTypeIcon } from "@/components/admin/doc-type-icon";
@@ -42,6 +49,31 @@ interface DocumentTableProps {
   onPreviewRequest: (doc: Doc<"documents">) => void;
   onDeleteRequest: (doc: Doc<"documents">) => void;
   onRename: (doc: Doc<"documents">, title: string) => Promise<void>;
+  /** When continuous Drive sync is on, drive-linked docs become read-only. */
+  driveSyncEnabled?: boolean;
+}
+
+export function isDriveManaged(
+  doc: Doc<"documents">,
+  driveSyncEnabled: boolean | undefined
+): boolean {
+  return !!driveSyncEnabled && !!doc.driveFileId;
+}
+
+/** Small provenance chip; title carries the last-synced time. */
+function DriveBadge({ doc }: { doc: Doc<"documents"> }) {
+  const syncedNote = doc.lastSyncedAt
+    ? `Managed by Drive · synced ${formatDistanceToNow(doc.lastSyncedAt, { addSuffix: true })}`
+    : "Managed by Drive";
+  return (
+    <span
+      title={syncedNote}
+      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"
+    >
+      <FolderSync size={10} aria-hidden />
+      Drive
+    </span>
+  );
 }
 
 /** Document title with a hover pencil that switches to inline editing. */
@@ -49,10 +81,12 @@ function TitleCell({
   doc,
   onPreview,
   onRename,
+  driveManaged,
 }: {
   doc: Doc<"documents">;
   onPreview: () => void;
   onRename: (title: string) => Promise<void>;
+  driveManaged: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(doc.title);
@@ -110,16 +144,20 @@ function TitleCell({
       >
         {doc.title}
       </button>
-      <button
-        onClick={() => {
-          setDraft(doc.title);
-          setEditing(true);
-        }}
-        aria-label={`Rename ${doc.title}`}
-        className="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-primary group-hover/title:opacity-100 focus-visible:opacity-100"
-      >
-        <Pencil size={13} />
-      </button>
+      {driveManaged ? (
+        <DriveBadge doc={doc} />
+      ) : (
+        <button
+          onClick={() => {
+            setDraft(doc.title);
+            setEditing(true);
+          }}
+          aria-label={`Rename ${doc.title}`}
+          className="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-primary group-hover/title:opacity-100 focus-visible:opacity-100"
+        >
+          <Pencil size={13} />
+        </button>
+      )}
     </div>
   );
 }
@@ -133,6 +171,7 @@ export function DocumentTable({
   onPreviewRequest,
   onDeleteRequest,
   onRename,
+  driveSyncEnabled,
 }: DocumentTableProps) {
   if (documents === undefined) {
     return (
@@ -158,7 +197,11 @@ export function DocumentTable({
     );
   }
 
-  const allSelected = documents.every((d) => selected.has(d._id));
+  const selectable = documents.filter(
+    (d) => !isDriveManaged(d, driveSyncEnabled)
+  );
+  const allSelected =
+    selectable.length > 0 && selectable.every((d) => selected.has(d._id));
 
   return (
     <div className="scroll-shadow-x rounded-xl border border-border bg-card">
@@ -189,6 +232,7 @@ export function DocumentTable({
         <tbody>
           {documents.map((doc, i) => {
             const isSelected = selected.has(doc._id);
+            const driveManaged = isDriveManaged(doc, driveSyncEnabled);
             const tc = colorsForType(doc.category, customColors);
             const sc =
               STATUS_COLORS[doc.status] ?? STATUS_COLORS.processing;
@@ -205,8 +249,19 @@ export function DocumentTable({
                   <input
                     type="checkbox"
                     checked={isSelected}
+                    disabled={driveManaged}
                     onChange={() => onToggleSelect(doc._id)}
-                    className="h-[15px] w-[15px] cursor-pointer"
+                    title={
+                      driveManaged
+                        ? "Managed by Drive — not editable here"
+                        : undefined
+                    }
+                    className={cn(
+                      "h-[15px] w-[15px]",
+                      driveManaged
+                        ? "cursor-not-allowed opacity-40"
+                        : "cursor-pointer"
+                    )}
                     style={{ accentColor: "var(--primary)" }}
                   />
                 </td>
@@ -222,6 +277,7 @@ export function DocumentTable({
                     doc={doc}
                     onPreview={() => onPreviewRequest(doc)}
                     onRename={(title) => onRename(doc, title)}
+                    driveManaged={driveManaged}
                   />
                 </td>
                 <td className="px-3.5 py-2.5">
@@ -268,13 +324,30 @@ export function DocumentTable({
                     >
                       <Eye size={14} />
                     </button>
-                    <button
-                      onClick={() => onDeleteRequest(doc)}
-                      className="rounded-md border border-border bg-card px-2 py-1 text-muted-foreground hover:text-red-600 dark:hover:text-red-400"
-                      aria-label="Delete"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {driveManaged ? (
+                      <a
+                        href={doc.driveWebViewLink ?? undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Managed by Drive — edit or delete it in the Drive folder"
+                        aria-label={`Open ${doc.title} in Google Drive`}
+                        className={cn(
+                          "rounded-md border border-border bg-card px-2 py-1 text-muted-foreground hover:text-primary",
+                          !doc.driveWebViewLink &&
+                            "pointer-events-none opacity-40"
+                        )}
+                      >
+                        <ExternalLink size={14} />
+                      </a>
+                    ) : (
+                      <button
+                        onClick={() => onDeleteRequest(doc)}
+                        className="rounded-md border border-border bg-card px-2 py-1 text-muted-foreground hover:text-red-600 dark:hover:text-red-400"
+                        aria-label="Delete"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

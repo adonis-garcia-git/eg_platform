@@ -10,7 +10,8 @@ import { AdminHeader } from "@/components/admin/admin-header";
 import { BulkActionBar } from "@/components/admin/bulk-action-bar";
 import { BulkDeleteDialog } from "@/components/admin/bulk-delete-dialog";
 import { DocPreviewDrawer } from "@/components/admin/doc-preview-drawer";
-import { DocumentTable } from "@/components/admin/document-table";
+import { DocumentTable, isDriveManaged } from "@/components/admin/document-table";
+import { DriveSyncStrip } from "@/components/admin/drive-sync-strip";
 import { DocumentUploadDialog } from "@/components/admin/document-upload-dialog";
 import { DeleteDocumentDialog } from "@/components/admin/delete-document-dialog";
 import { NewCategoryModal } from "@/components/admin/new-category-modal";
@@ -39,6 +40,11 @@ export default function DocumentsPage() {
     api.documentCategories.list,
     course ? { courseId: course._id } : "skip"
   );
+  const driveSyncState = useQuery(
+    api.driveSyncState.getForCourse,
+    course ? { courseId: course._id } : "skip"
+  );
+  const driveSyncEnabled = driveSyncState?.enabled ?? false;
 
   const retryProcessing = useMutation(api.documents.retryProcessing);
   const renameMutation = useMutation(api.documents.rename);
@@ -85,11 +91,19 @@ export default function DocumentsPage() {
     });
   }
 
+  // Drive-managed docs are read-only, so they never enter a bulk selection
+  // (bulk delete / re-index would bypass the sync pipeline).
+  const selectableDocs = useMemo(
+    () => (visible ?? []).filter((d) => !isDriveManaged(d, driveSyncEnabled)),
+    [visible, driveSyncEnabled]
+  );
+
   function toggleAll() {
-    if (!visible) return;
-    const allSelected = visible.every((d) => selected.has(d._id));
+    const allSelected =
+      selectableDocs.length > 0 &&
+      selectableDocs.every((d) => selected.has(d._id));
     setSelected(
-      allSelected ? new Set() : new Set(visible.map((d) => d._id))
+      allSelected ? new Set() : new Set(selectableDocs.map((d) => d._id))
     );
   }
 
@@ -199,6 +213,8 @@ export default function DocumentsPage() {
       />
 
       <div className="flex flex-col gap-[18px] px-4 py-6 sm:px-8">
+        <DriveSyncStrip courseId={course._id} />
+
         {selected.size > 0 && (
           <BulkActionBar
             count={selected.size}
@@ -258,6 +274,7 @@ export default function DocumentsPage() {
           onToggleSelect={toggleSelect}
           onToggleAll={toggleAll}
           customColors={customColors}
+          driveSyncEnabled={driveSyncEnabled}
           onPreviewRequest={setPreviewDoc}
           onDeleteRequest={setDeleteDoc}
           onRename={async (doc, title) => {
@@ -298,6 +315,9 @@ export default function DocumentsPage() {
       <DocPreviewDrawer
         document={previewDoc}
         customColors={customColors}
+        driveManaged={
+          previewDoc ? isDriveManaged(previewDoc, driveSyncEnabled) : false
+        }
         onClose={() => setPreviewDoc(null)}
         onReindex={async (doc) => {
           try {

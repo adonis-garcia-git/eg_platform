@@ -26,6 +26,8 @@ export const storeChunks = internalMutation({
         }),
         embedding: v.array(v.float64()),
         embeddingModel: v.string(),
+        // Staged (not yet active) chunks for the Drive-sync atomic swap.
+        pending: v.optional(v.boolean()),
       })
     ),
   },

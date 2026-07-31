@@ -2,7 +2,15 @@
 
 import { useQuery } from "convex/react";
 import dynamic from "next/dynamic";
-import { Download, FileText, RefreshCw, Trash2, X } from "lucide-react";
+import {
+  Download,
+  ExternalLink,
+  FileText,
+  FolderSync,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
 import { format } from "date-fns";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
@@ -85,6 +93,8 @@ interface DocPreviewDrawerProps {
   onReindex: (doc: Doc<"documents">) => void;
   onDelete: (doc: Doc<"documents">) => void;
   sampleChunk?: string;
+  /** When true, editing lives in Drive — reindex/delete are disabled here. */
+  driveManaged?: boolean;
 }
 
 export function DocPreviewDrawer({
@@ -94,6 +104,7 @@ export function DocPreviewDrawer({
   onReindex,
   onDelete,
   sampleChunk,
+  driveManaged,
 }: DocPreviewDrawerProps) {
   const downloadUrl = useQuery(
     api.documents.getStorageUrl,
@@ -165,6 +176,11 @@ export function DocPreviewDrawer({
                 {document.status.charAt(0).toUpperCase() +
                   document.status.slice(1)}
               </span>
+              {driveManaged && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  <FolderSync size={10} aria-hidden /> Drive
+                </span>
+              )}
               <span className="py-0.5 text-[11px] text-muted-foreground">
                 v{document.version}
               </span>
@@ -215,33 +231,72 @@ export function DocPreviewDrawer({
           </div>
         </div>
 
-        <div className="flex gap-2 border-t border-border px-5 py-3.5">
-          <button
-            onClick={() => onReindex(document)}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2.5 text-[13px] font-semibold text-primary-foreground"
-          >
-            <RefreshCw size={14} /> Re-index
-          </button>
-          <a
-            href={downloadUrl ?? undefined}
-            download={document.fileName}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-disabled={!downloadUrl}
-            className={`flex items-center gap-1.5 rounded-lg border border-border bg-card px-4 py-2.5 text-[13px] text-foreground ${
-              downloadUrl ? "" : "pointer-events-none opacity-50"
-            }`}
-          >
-            <Download size={14} /> Download
-          </a>
-          <button
-            onClick={() => onDelete(document)}
-            className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400"
-            aria-label="Delete"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
+        {driveManaged ? (
+          <div className="flex flex-col gap-2.5 border-t border-border px-5 py-3.5">
+            <div className="flex items-center gap-2 rounded-lg bg-primary/5 px-3 py-2 text-[12px] text-muted-foreground">
+              <FolderSync size={13} className="shrink-0 text-primary" aria-hidden />
+              <span>
+                Managed by Drive — edit or remove this document in the linked
+                Drive folder. Changes sync back automatically.
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <a
+                href={document.driveWebViewLink ?? undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-disabled={!document.driveWebViewLink}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2.5 text-[13px] font-semibold text-primary-foreground ${
+                  document.driveWebViewLink
+                    ? ""
+                    : "pointer-events-none opacity-50"
+                }`}
+              >
+                <ExternalLink size={14} /> Open in Drive
+              </a>
+              <a
+                href={downloadUrl ?? undefined}
+                download={document.fileName}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-disabled={!downloadUrl}
+                className={`flex items-center gap-1.5 rounded-lg border border-border bg-card px-4 py-2.5 text-[13px] text-foreground ${
+                  downloadUrl ? "" : "pointer-events-none opacity-50"
+                }`}
+              >
+                <Download size={14} /> Download
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-2 border-t border-border px-5 py-3.5">
+            <button
+              onClick={() => onReindex(document)}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2.5 text-[13px] font-semibold text-primary-foreground"
+            >
+              <RefreshCw size={14} /> Re-index
+            </button>
+            <a
+              href={downloadUrl ?? undefined}
+              download={document.fileName}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-disabled={!downloadUrl}
+              className={`flex items-center gap-1.5 rounded-lg border border-border bg-card px-4 py-2.5 text-[13px] text-foreground ${
+                downloadUrl ? "" : "pointer-events-none opacity-50"
+              }`}
+            >
+              <Download size={14} /> Download
+            </a>
+            <button
+              onClick={() => onDelete(document)}
+              className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400"
+              aria-label="Delete"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

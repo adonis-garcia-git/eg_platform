@@ -61,7 +61,7 @@ function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
             )}
           >
             <span className="truncate font-medium">
-              {conv.title || "Untitled"}
+              {conv.title || "New conversation"}
             </span>
             <span className="text-xs text-muted-foreground">
               {formatDistanceToNow(conv.updatedAt, { addSuffix: true })}

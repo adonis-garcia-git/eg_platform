@@ -228,7 +228,7 @@ function StudentHistory() {
                 active ? "text-white" : "text-sidebar-muted"
               )}
             >
-              {sanitizeChatTitle(conv.title) || "Untitled"}
+              {sanitizeChatTitle(conv.title) || "New conversation"}
             </div>
             <div className="text-[10px] text-white/30">
               {formatDistanceToNow(conv.updatedAt, { addSuffix: true })}
@@ -314,7 +314,7 @@ export function SidebarContent({ mode }: { mode: SidebarMode }) {
 
 export function PurpleSidebar({ mode }: { mode: SidebarMode }) {
   return (
-    <aside className="hidden h-screen w-[220px] shrink-0 bg-sidebar lg:block">
+    <aside className="hidden h-screen w-[260px] shrink-0 bg-sidebar lg:block">
       <SidebarContent mode={mode} />
     </aside>
   );

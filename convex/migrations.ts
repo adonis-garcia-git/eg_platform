@@ -44,6 +44,41 @@ export const stripFollowUpsFromHistory = internalMutation({
 });
 
 /**
+ * One-shot data fix: the course identity is EG 1004, but dev course rows
+ * were seeded with an older code ("EG 1003"). Every student/admin surface
+ * reads `course.code` from this row, so a stale value shows the wrong
+ * number everywhere. This renames any course whose code isn't already
+ * "EG 1004" to the canonical code. Idempotent — rows already correct are
+ * left untouched.
+ *
+ * Run with:
+ *   npx convex run migrations:fixCourseCode
+ */
+export const fixCourseCode = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const CANONICAL = "EG 1004";
+    const courses = await ctx.db.query("courses").collect();
+    let scanned = 0;
+    let renamed = 0;
+    const changes: Array<{ id: string; from: string }> = [];
+
+    for (const course of courses) {
+      scanned++;
+      if (course.code === CANONICAL) continue;
+      changes.push({ id: course._id, from: course.code });
+      await ctx.db.patch(course._id, {
+        code: CANONICAL,
+        updatedAt: Date.now(),
+      });
+      renamed++;
+    }
+
+    return { scanned, renamed, changes };
+  },
+});
+
+/**
  * One-shot cleanup for document titles that still wear their filenames
  * ("Safety Guidelines_", "Lecture 10_ …"). New uploads are cleaned on
  * ingest; this fixes rows written before that existed. Idempotent.

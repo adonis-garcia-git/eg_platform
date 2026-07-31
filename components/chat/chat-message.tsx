@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { AlertTriangle, Check } from "lucide-react";
+import { Check, Copy } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { AssistantBadge } from "@/components/ui/assistant-badge";
@@ -30,13 +31,6 @@ interface FollowupsPart {
   data: { suggestions: string[] };
 }
 
-interface VerifiedPart {
-  type: "data-verified";
-  // `pending: true` streams while the post-answer verification runs; the
-  // same part is then updated in place with the final verdict.
-  data: { pending?: boolean; verified?: boolean; unsupported?: number };
-}
-
 interface StatusPart {
   type: "data-status";
   data: {
@@ -59,14 +53,6 @@ function isFollowupsPart(part: unknown): part is FollowupsPart {
     typeof part === "object" &&
     part !== null &&
     (part as { type?: string }).type === "data-followups"
-  );
-}
-
-function isVerifiedPart(part: unknown): part is VerifiedPart {
-  return (
-    typeof part === "object" &&
-    part !== null &&
-    (part as { type?: string }).type === "data-verified"
   );
 }
 
@@ -237,6 +223,60 @@ function joinTextParts(message: UIMessage): string {
     .join("");
 }
 
+/**
+ * Plain-text form of an answer for the clipboard: strips the inline `[n]`
+ * citation markers (and any space that preceded them) so the copied text
+ * reads cleanly instead of "…as required [1]. Next [2][3]." The markdown
+ * structure (headings, lists) is left intact — it stays human-readable as
+ * plain text, matching how chat assistants copy answers.
+ */
+function toPlainAnswer(text: string): string {
+  return text
+    .replace(/\s*\[\d+\]/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trimEnd();
+}
+
+/** Copy-to-clipboard button for an assistant answer, styled to match the
+ *  feedback buttons. Swaps to a check for a brief confirmation. */
+function CopyAnswerButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  const handleCopy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Couldn't copy to clipboard");
+    }
+  }, [text]);
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      onClick={handleCopy}
+      aria-label={copied ? "Copied" : "Copy answer"}
+      title={copied ? "Copied" : "Copy answer"}
+      className={cn(
+        "text-muted-foreground hover:text-primary",
+        copied && "text-primary"
+      )}
+    >
+      {copied ? (
+        <Check className="h-3.5 w-3.5" />
+      ) : (
+        <Copy className="h-3.5 w-3.5" />
+      )}
+    </Button>
+  );
+}
+
 function isFallback(message: UIMessage, text: string): boolean {
   if (text.trim().toLowerCase().startsWith(FALLBACK_PREFIX)) return true;
 
@@ -259,12 +299,14 @@ interface ChatMessageProps {
   message: UIMessage;
   onSuggestionClick?: (suggestion: string) => void;
   isPersisted?: boolean;
+  suggestionsDisabled?: boolean;
 }
 
 export function ChatMessage({
   message,
   onSuggestionClick,
   isPersisted = false,
+  suggestionsDisabled = false,
 }: ChatMessageProps) {
   const { conversationId } = useChatContext();
   const [openSource, setOpenSource] = useState<SourceBadgeData | null>(null);
@@ -366,25 +408,6 @@ export function ChatMessage({
     })
     .replace(/(\[(\d+)\]\(#cite-\d+\))(?:\s*\[\2\]\(#cite-\d+\))+/g, "$1");
 
-  // Verification summary: prefer the live stream part; fall back to persisted
-  // metadata when a saved message is reloaded.
-  const meta = (
-    message as {
-      metadata?: { citationVerified?: boolean; unsupportedCitations?: number };
-    }
-  ).metadata;
-  const verifiedPart = message.parts.find(isVerifiedPart) as
-    | VerifiedPart
-    | undefined;
-  const verification =
-    verifiedPart?.data ??
-    (meta?.citationVerified !== undefined
-      ? {
-          verified: meta.citationVerified,
-          unsupported: meta.unsupportedCitations ?? 0,
-        }
-      : null);
-
   // Live pipeline stage — drives the in-bubble indicator before the first
   // token arrives (replaces the fake rotating thinking phrases).
   const statusPart = message.parts.find(isStatusPart) as
@@ -453,28 +476,6 @@ export function ChatMessage({
             hasIndexed={hasIndexed}
             onOpen={setOpenSource}
           />
-
-          {/* Verification note sits below the answer, next to the source
-              chips it describes — never as the answer's opening line. */}
-          {verification && (
-            <div className="mt-2">
-              {verification.pending ? (
-                <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                  <Check size={11} /> Verifying citations…
-                </span>
-              ) : verification.verified ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
-                  <Check size={11} /> Citations verified
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
-                  <AlertTriangle size={11} /> {verification.unsupported} citation
-                  {(verification.unsupported ?? 0) === 1 ? "" : "s"} couldn&apos;t
-                  be verified
-                </span>
-              )}
-            </div>
-          )}
         </div>
       </div>
 
@@ -485,7 +486,8 @@ export function ChatMessage({
               key={suggestion}
               variant="outline"
               size="sm"
-              className="h-auto rounded-full border-primary/25 bg-primary/5 px-3 py-1 text-xs text-accent-foreground hover:border-primary hover:bg-primary/10 hover:text-primary"
+              disabled={suggestionsDisabled}
+              className="h-auto rounded-full border-primary/25 bg-primary/5 px-3 py-1 text-xs text-accent-foreground hover:border-primary hover:bg-primary/10 hover:text-primary disabled:pointer-events-none disabled:opacity-50"
               onClick={() => onSuggestionClick(suggestion)}
             >
               {suggestion}
@@ -494,12 +496,15 @@ export function ChatMessage({
         </div>
       )}
 
-      {isPersistedMessage && (
-        <div className="pl-[42px]">
-          <FeedbackButtons
-            messageId={message.id as Id<"messages">}
-            conversationId={conversationId}
-          />
+      {text && (
+        <div className="flex items-start gap-1 pl-[42px]">
+          <CopyAnswerButton text={toPlainAnswer(text)} />
+          {isPersistedMessage && (
+            <FeedbackButtons
+              messageId={message.id as Id<"messages">}
+              conversationId={conversationId}
+            />
+          )}
         </div>
       )}
 

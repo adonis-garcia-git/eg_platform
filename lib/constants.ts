@@ -8,7 +8,7 @@ export const PROMPT_VERSION = "1.3.0";
 
 export const MODELS = {
   embedding: "qwen/qwen3-embedding-8b",
-  answer: "claude-sonnet-4-6",
+  answer: "claude-sonnet-5",
   utility: "claude-haiku-4-5-20251001",
   // Vision-to-text for image ingestion (Phase 3). Sonnet gives the richest
   // diagram reads; a valid id, so it never hits the stale answer-model 404.
@@ -59,13 +59,17 @@ export const CACHE_REFRESH_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 // Empty-state suggestion cards. Shared with the semantic-cache pre-warm so
 // the exact questions students click are always warm (~1s instead of 8-30s).
+// Grounded in the real EG 1004 corpus (lab reports, the semester-long design
+// project, technical memos, presenting data) plus the ingested syllabus
+// (grading, Brightspace) — kept general and answerable, no unanswerable
+// topics like a midterm the course doesn't have.
 export const SUGGESTED_QUESTIONS = [
-  "When is the midterm exam?",
-  "How are labs graded?",
-  "When are assignments due?",
-  "What tools do we use in lab?",
-  "How do I submit on Brightspace?",
-  "What's the attendance policy?",
+  "How is my grade broken down?",
+  "How do I write a lab report?",
+  "What is the semester-long design project?",
+  "How do I submit my work on Brightspace?",
+  "What should a technical memo include?",
+  "How do I present data in a report?",
 ] as const;
 
 // Rough Anthropic API pricing (USD per 1M tokens). Used for the

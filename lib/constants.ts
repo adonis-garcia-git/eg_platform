@@ -52,6 +52,14 @@ export const DEFAULT_MONTHLY_BUDGET_USD = 50;
 // multi-section-essay pathology (~600 tokens ≈ 450 words ≈ 8-9s generation).
 export const DEFAULT_MAX_OUTPUT_TOKENS = 600;
 
+// Work-review critiques are long-form by design: a one-sentence summary plus a
+// Strength / Gap / Suggestion for EACH rubric criterion (5-8 is common) and a
+// follow-up line. The short-answer Q&A cap above truncates them mid-critique,
+// so review generation floors its output budget here instead of reusing the
+// Q&A `maxOutputTokens` setting. A course may raise it, never lower it below
+// this floor (a truncated rubric review is worse than a slightly longer one).
+export const DEFAULT_REVIEW_MAX_OUTPUT_TOKENS = 4000;
+
 // Pre-warm treats cache entries expiring within this window as misses, so
 // common questions are re-generated before they expire rather than after
 // (refresh-on-expiry).

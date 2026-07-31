@@ -46,6 +46,7 @@ import {
   MODELS,
   FALLBACK_PHRASE,
   DEFAULT_MAX_OUTPUT_TOKENS,
+  DEFAULT_REVIEW_MAX_OUTPUT_TOKENS,
   DEFAULT_MONTHLY_BUDGET_USD,
 } from "@/lib/constants";
 import { looksProfane } from "@/lib/profanity";
@@ -367,7 +368,13 @@ export async function POST(req: Request) {
         work.extractedText
       );
 
-      const reviewMaxOut = settings?.maxOutputTokens ?? 1500;
+      // A rubric critique is long-form (per-criterion feedback); never clamp it
+      // to the short-answer Q&A cap, which truncates it mid-review. Floor at the
+      // review budget; honor a course override only when it is larger.
+      const reviewMaxOut = Math.max(
+        settings?.maxOutputTokens ?? 0,
+        DEFAULT_REVIEW_MAX_OUTPUT_TOKENS
+      );
 
       const gen = await withModelFallback("answer", answerModel, (modelId) =>
         generateText({

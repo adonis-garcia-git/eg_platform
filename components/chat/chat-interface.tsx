@@ -16,6 +16,7 @@ import type { UIMessage } from "ai";
 import type { Id } from "@/convex/_generated/dataModel";
 import { deriveInstantTitle } from "@/lib/utils";
 import { messagesSignature } from "@/lib/chat/history-sync";
+import { shouldSendReview } from "@/lib/chat/review-dispatch";
 
 export function ChatInterface() {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -33,6 +34,12 @@ export function ChatInterface() {
   // the same assistant message (duplicate React keys). `isSending` mirrors
   // the ref into state so every send affordance can also disable visually.
   const sendInFlightRef = useRef(false);
+  // Which work-review submission has already been dispatched. The watchedWork
+  // effect below fires from a Convex reactive query, so it can re-run (query
+  // churn, a late render, Strict Mode) while `pendingReview` is still set;
+  // keying the send on the one-time workId makes it single-flight — exactly
+  // one request per submission, no duplicate assistant response.
+  const reviewSentWorkIdRef = useRef<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [rateLimitMessage, setRateLimitMessage] = useState<string | null>(null);
   const [historyLoaded, setHistoryLoaded] = useState(false);
@@ -599,7 +606,23 @@ export function ChatInterface() {
   useEffect(() => {
     if (!pendingReview || !watchedWork) return;
     if (watchedWork.status === "ready") {
-      const { rubricDocumentId, workType: wt, note } = pendingReview;
+      // Single-flight the review send: only once parsed, never while a send is
+      // already in flight, and never twice for the same submission (a re-run of
+      // this reactive effect must not duplicate the critique — two concurrent
+      // sendMessage calls interleave their writes and corrupt the message).
+      if (
+        !shouldSendReview({
+          status: watchedWork.status,
+          inFlight: sendInFlightRef.current,
+          lastSentWorkId: reviewSentWorkIdRef.current,
+          workId: pendingReview.workId,
+        })
+      ) {
+        return;
+      }
+      reviewSentWorkIdRef.current = pendingReview.workId;
+
+      const { rubricDocumentId, workType: wt, note, workId } = pendingReview;
       const convId = conversationId;
       setPendingReview(null);
       sendInFlightRef.current = true;
@@ -611,7 +634,7 @@ export function ChatInterface() {
             courseId,
             conversationId: convId,
             sessionId,
-            workId: pendingReview.workId,
+            workId,
             rubricDocumentId,
             workType: wt,
           },

@@ -90,6 +90,8 @@ npm run typecheck        # TypeScript strict check
 - Vector search happens in Convex actions (not queries/mutations)
 - Temperature 0 for all RAG responses
 - All dates stored as Unix timestamps (number), not Date objects
+- Answer style is enforced twice: the voice/format contract in `lib/rag/prompt.ts` steers the model, and the deterministic sanitizer in `lib/rag/sanitize.ts` guarantees the hard bans on every path (streaming, buffered, cached, review, pre-warm). Its streaming form is chunk-independent - never emit answer text around it.
+- When changing answer style or prompts, bump `PROMPT_VERSION` in `lib/constants.ts`: semanticCache entries are stamped with it and a mismatch reads as a miss, so old-style cached answers retire organically without a cache wipe.
 
 ## Design System
 

@@ -92,14 +92,14 @@ type DocGroup = {
   key: string;
   displayIndex: number;
   sources: SourceBadgeData[];
-  allVerified: boolean;
-  anyUnverified: boolean;
 };
 
 /**
  * Source chips with a crossfade: when the verification pass drops a
  * document, its chip fades out for ~200ms instead of vanishing while the
  * survivors renumber. New chips keep the existing fade-in-up mount.
+ * Verification state is never rendered here — every chip looks identical to
+ * a student regardless of whether its citation was verified.
  */
 function CitationChips({
   groups,
@@ -169,15 +169,6 @@ function CitationChips({
               mimeType={first.mimeType}
               index={hasIndexed ? group.displayIndex : undefined}
               count={group.sources.length}
-              verified={
-                hasIndexed
-                  ? group.anyUnverified
-                    ? false
-                    : group.allVerified
-                      ? true
-                      : undefined
-                  : undefined
-              }
               onClick={() => onOpen(first)}
             />
           </span>
@@ -187,14 +178,16 @@ function CitationChips({
   );
 }
 
-/** Inline citation marker rendered in place of a [n] token in the answer. */
+/**
+ * Inline citation marker rendered in place of a [n] token in the answer.
+ * Styling is uniform — a citation's verification state is never shown to a
+ * student (no color change, no symbol), so every marker looks identical.
+ */
 function CitationMarker({
   index,
-  verified,
   onClick,
 }: {
   index: number;
-  verified?: boolean;
   onClick?: () => void;
 }) {
   return (
@@ -203,9 +196,7 @@ function CitationMarker({
       onClick={onClick}
       className={cn(
         "mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border px-1 align-super text-[10px] font-semibold transition-colors",
-        verified === false
-          ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20"
-          : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
+        "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
       )}
     >
       {index}
@@ -383,15 +374,11 @@ export function ChatMessage({
         key,
         displayIndex: docGroups.length + 1,
         sources: [],
-        allVerified: true,
-        anyUnverified: false,
       };
       docGroups.push(group);
       groupByKey.set(key, group);
     }
     group.sources.push(s);
-    if (s.verified !== true) group.allVerified = false;
-    if (s.verified === false) group.anyUnverified = true;
     if (s.index !== undefined) {
       displayIndexByOriginal.set(s.index, group.displayIndex);
     }
@@ -449,7 +436,6 @@ export function ChatMessage({
                     return (
                       <CitationMarker
                         index={display}
-                        verified={src?.verified}
                         onClick={() => src && setOpenSource(src)}
                       />
                     );

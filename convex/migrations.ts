@@ -79,6 +79,48 @@ export const fixCourseCode = internalMutation({
 });
 
 /**
+ * One-shot data fix: dev course rows stored `settings.answerModel` as an
+ * older model id ("claude-sonnet-4-6"). Because a stored answerModel
+ * OVERRIDES the code default (`MODELS.answer` in lib/constants.ts, currently
+ * "claude-sonnet-5"), both the Settings tab and live answer generation kept
+ * using the stale model. This rewrites any course whose stored answerModel is
+ * not already the canonical id to "claude-sonnet-5". Idempotent — courses
+ * already on the canonical id, or with no stored override (undefined, so they
+ * follow the code default), are left untouched.
+ *
+ * Keep CANONICAL in sync with MODELS.answer if the default model changes.
+ *
+ * Run with:
+ *   npx convex run migrations:fixAnswerModel
+ */
+export const fixAnswerModel = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const CANONICAL = "claude-sonnet-5";
+    const courses = await ctx.db.query("courses").collect();
+    let scanned = 0;
+    let updated = 0;
+    const changes: Array<{ id: string; from: string }> = [];
+
+    for (const course of courses) {
+      scanned++;
+      const current = course.settings?.answerModel;
+      // No stored override → already follows the code default; leave it.
+      if (current === undefined) continue;
+      if (current === CANONICAL) continue;
+      changes.push({ id: course._id, from: current });
+      await ctx.db.patch(course._id, {
+        settings: { ...course.settings, answerModel: CANONICAL },
+        updatedAt: Date.now(),
+      });
+      updated++;
+    }
+
+    return { scanned, updated, changes };
+  },
+});
+
+/**
  * One-shot cleanup for document titles that still wear their filenames
  * ("Safety Guidelines_", "Lecture 10_ …"). New uploads are cleaned on
  * ingest; this fixes rows written before that existed. Idempotent.

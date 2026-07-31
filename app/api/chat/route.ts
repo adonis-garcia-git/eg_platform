@@ -55,6 +55,7 @@ import {
   withModelFallback,
   resolveFallbackChain,
   isModelNotFound,
+  samplingParamsFor,
 } from "@/lib/rag/model-fallback";
 import type { Id } from "@/convex/_generated/dataModel";
 import * as Sentry from "@sentry/nextjs";
@@ -117,7 +118,7 @@ async function reformulateQuery(
           "{chat_history}",
           chatHistory
         ).replace("{last_message}", lastMessage),
-        temperature: 0,
+        ...samplingParamsFor(modelId),
         maxOutputTokens: 200,
       })
     );
@@ -375,7 +376,7 @@ export async function POST(req: Request) {
           prompt:
             lastUserText.trim() ||
             `Please review my ${workTypeLabel} against the rubric.`,
-          temperature: 0,
+          ...samplingParamsFor(modelId),
           maxOutputTokens: reviewMaxOut,
           experimental_telemetry: {
             isEnabled: true,
@@ -844,7 +845,7 @@ export async function POST(req: Request) {
               model: anthropic(modelId),
               system,
               messages: modelMessages,
-              temperature: 0,
+              ...samplingParamsFor(modelId),
               maxOutputTokens: maxOut,
               experimental_telemetry: telemetry,
             });
@@ -885,7 +886,7 @@ export async function POST(req: Request) {
             model: anthropic(modelId),
             system,
             messages: modelMessages,
-            temperature: 0,
+            ...samplingParamsFor(modelId),
             maxOutputTokens: maxOut,
             experimental_telemetry: telemetry,
           })
@@ -1070,7 +1071,7 @@ export async function POST(req: Request) {
             generateText({
               model: anthropic(modelId),
               prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
-              temperature: 0,
+              ...samplingParamsFor(modelId),
               maxOutputTokens: 30,
             })
           )

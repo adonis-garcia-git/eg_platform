@@ -15,7 +15,7 @@ import {
 } from "@/lib/rag/verifier";
 import { selectDisplaySources } from "@/lib/rag/sources";
 import { stripFollowUpSuggestions } from "@/lib/rag/followups";
-import { withModelFallback } from "@/lib/rag/model-fallback";
+import { withModelFallback, samplingParamsFor } from "@/lib/rag/model-fallback";
 import {
   MODELS,
   FALLBACK_PHRASE,
@@ -160,7 +160,7 @@ export async function POST(req: Request) {
           model: anthropic(modelId),
           system,
           messages: [{ role: "user", content: question }],
-          temperature: 0,
+          ...samplingParamsFor(modelId),
           maxOutputTokens: maxOut,
           experimental_telemetry: {
             isEnabled: true,

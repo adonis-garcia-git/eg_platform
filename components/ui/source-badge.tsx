@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { cleanDocumentTitle } from "@/lib/display-hygiene";
 
@@ -32,11 +32,14 @@ export function SourceBadge({
   documentTitle,
   page,
   index,
-  verified,
   active,
   onClick,
   count,
 }: SourceBadgeProps) {
+  // Citation verification is intentionally NOT surfaced to students: every
+  // citation looks identical regardless of its `verified` state. The flag is
+  // still carried on SourceBadgeData (it gates server-side caching and feeds
+  // the admin dashboard) — it just never renders here.
   const interactive = typeof onClick === "function";
   return (
     <button
@@ -69,16 +72,6 @@ export function SourceBadge({
         </span>
       )}
       {page !== undefined && <span className="opacity-60">p.{page}</span>}
-      {verified === true && (
-        <Check size={11} className="text-emerald-600" aria-label="verified" />
-      )}
-      {verified === false && (
-        <AlertTriangle
-          size={11}
-          className="text-amber-600"
-          aria-label="unverified"
-        />
-      )}
     </button>
   );
 }

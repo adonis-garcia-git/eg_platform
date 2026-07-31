@@ -315,23 +315,32 @@ export function ChatInterface() {
   }, [existingMessages]);
 
   // ── Latest assistant sources (drives the right-side panel) ───────────
+  // `settling` is true while that message is still generating/verifying: its
+  // sources are the retrieved (provisional) set, not the final cited set. It
+  // is read from the message's own data-status part (stage !== "done"), so a
+  // reloaded/cached message — which has no status part — is never treated as
+  // settling.
   const latestAssistantWithSources = useMemo<{
     id: string;
     sources: SourceBadgeData[];
+    settling: boolean;
   } | null>(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const msg = messages[i];
       if (msg.role !== "assistant") continue;
       const collected: SourceBadgeData[] = [];
+      let statusStage: string | undefined;
       for (const part of msg.parts) {
-        if (
-          typeof part === "object" &&
-          part !== null &&
-          (part as { type?: string }).type === "data-sources"
-        ) {
+        const type =
+          typeof part === "object" && part !== null
+            ? (part as { type?: string }).type
+            : undefined;
+        if (type === "data-sources") {
           const data = (part as { data?: { sources?: SourceBadgeData[] } })
             .data;
           if (data?.sources) collected.push(...data.sources);
+        } else if (type === "data-status") {
+          statusStage = (part as { data?: { stage?: string } }).data?.stage;
         }
       }
       if (collected.length === 0) continue;
@@ -344,10 +353,15 @@ export function ChatInterface() {
         seen.add(key);
         return true;
       });
-      return { id: msg.id, sources: deduped };
+      return {
+        id: msg.id,
+        sources: deduped,
+        settling: statusStage !== undefined && statusStage !== "done",
+      };
     }
     return null;
   }, [messages]);
+  const sourcesSettling = latestAssistantWithSources?.settling ?? false;
   const latestSources = useMemo<SourceBadgeData[]>(
     () => latestAssistantWithSources?.sources ?? [],
     [latestAssistantWithSources]
@@ -660,8 +674,11 @@ export function ChatInterface() {
               className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/20"
             >
               <FileText className="h-3.5 w-3.5" />
-              {enrichedSources.length} source
-              {enrichedSources.length === 1 ? "" : "s"}
+              {/* Neutral while the cited set is still settling — no count that
+                  would then tick down. */}
+              {sourcesSettling
+                ? "Sources"
+                : `${enrichedSources.length} source${enrichedSources.length === 1 ? "" : "s"}`}
             </button>
           </div>
         )}
@@ -732,9 +749,12 @@ export function ChatInterface() {
         >
           <ChevronLeft className="h-4 w-4 text-primary transition-transform group-hover:-translate-x-0.5" />
           <FileText className="h-4 w-4 text-primary" />
-          <span className="text-[11px] font-semibold text-primary">
-            {enrichedSources.length}
-          </span>
+          {/* Hide the number while settling so it never ticks down. */}
+          {!sourcesSettling && (
+            <span className="text-[11px] font-semibold text-primary">
+              {enrichedSources.length}
+            </span>
+          )}
         </button>
       )}
 
@@ -742,6 +762,7 @@ export function ChatInterface() {
         sources={enrichedSources}
         open={panelOpen && enrichedSources.length > 0}
         onClose={() => setPanelOpen(false)}
+        settling={sourcesSettling}
       />
     </div>
   );

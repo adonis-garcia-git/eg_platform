@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/lib/use-is-mobile";
 import { cleanDocumentTitle, cleanSnippet } from "@/lib/display-hygiene";
 import type { SourceBadgeData } from "@/components/ui/source-badge";
+import { useResizablePanel, ResizeHandle } from "@/components/ui/resizable-panel";
 
 const PdfThumbnail = dynamic(() => import("./pdf-thumbnail"), {
   ssr: false,
@@ -24,19 +25,73 @@ interface ChatSourcesPanelProps {
   sources: SourceBadgeData[];
   open: boolean;
   onClose: () => void;
+  /**
+   * While the answer is still generating/verifying the panel holds the
+   * retrieved (provisional) set. `settling` true means those sources are not
+   * final yet — the header stays neutral ("Reading sources…") and no count is
+   * shown, so the number never ticks down. When it flips false the list
+   * crossfades to the final cited set and the header shows that stable count.
+   */
+  settling?: boolean;
+}
+
+/** Header text + the sources list, shared between the sheet and side panel. */
+function SourcesHeaderText({
+  count,
+  settling,
+}: {
+  count: number;
+  settling: boolean;
+}) {
+  if (settling) {
+    return <p className="text-[11px] text-muted-foreground">Reading sources…</p>;
+  }
+  const label =
+    count === 0
+      ? "No sources cited"
+      : `${count} document${count === 1 ? "" : "s"} cited in latest answer`;
+  return <p className="text-[11px] text-muted-foreground">{label}</p>;
+}
+
+function SourcesList({
+  sources,
+  settling,
+}: {
+  sources: SourceBadgeData[];
+  settling: boolean;
+}) {
+  return (
+    <div
+      // Two phases only: while provisional the retrieved set is shown quietly
+      // (dimmed); on settle the container remounts so the final cited set
+      // fades in as one calm crossfade — never a per-card "vanish".
+      key={settling ? "provisional" : "final"}
+      className={cn(
+        "flex-1 space-y-4 overflow-y-auto px-4 py-4",
+        settling ? "opacity-60" : "animate-fade-in"
+      )}
+    >
+      {sources.map((source, idx) => (
+        <SourceCard key={`${source.documentId}-${idx}`} source={source} />
+      ))}
+    </div>
+  );
 }
 
 export function ChatSourcesPanel({
   sources,
   open,
   onClose,
+  settling = false,
 }: ChatSourcesPanelProps) {
   const isMobile = useIsMobile();
-
-  const countLabel =
-    sources.length === 0
-      ? "No sources cited"
-      : `${sources.length} document${sources.length === 1 ? "" : "s"} cited in latest answer`;
+  const { width, dragging, onHandlePointerDown } = useResizablePanel({
+    storageKey: "eg:sources-panel-width",
+    defaultWidth: 380,
+    minWidth: 300,
+    maxWidth: 560,
+    side: "left",
+  });
 
   return (
     <>
@@ -55,36 +110,34 @@ export function ChatSourcesPanel({
             <SheetTitle className="text-sm font-semibold text-foreground">
               Sources
             </SheetTitle>
-            <p className="text-[11px] text-muted-foreground">{countLabel}</p>
+            <SourcesHeaderText count={sources.length} settling={settling} />
           </SheetHeader>
-          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-            {sources.map((source, idx) => (
-              <SourceCard key={`${source.documentId}-${idx}`} source={source} />
-            ))}
-          </div>
+          <SourcesList sources={sources} settling={settling} />
         </SheetContent>
       </Sheet>
 
       {/* md and up: in-flow side panel. Width snaps (single reflow); the
           slide is transform-based so open/close never re-wraps the prose
-          mid-animation. */}
+          mid-animation. Drag the left edge to resize (persisted, lg only). */}
       <aside
         className={cn(
-          "hidden h-full shrink-0 overflow-hidden border-border bg-muted md:block",
-          open ? "w-[380px] max-w-[85vw] border-l" : "w-0"
+          "relative hidden h-full shrink-0 overflow-hidden border-border bg-muted md:block",
+          open ? "border-l" : ""
         )}
+        style={{ width: open ? width : 0 }}
         aria-hidden={!open}
       >
         <div
           className={cn(
-            "flex h-full w-[380px] max-w-[85vw] flex-col transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
+            "flex h-full flex-col transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
             open ? "translate-x-0 opacity-100" : "translate-x-full opacity-0"
           )}
+          style={{ width }}
         >
           <header className="flex items-center justify-between border-b border-border px-5 py-4">
             <div>
               <h3 className="text-sm font-semibold text-foreground">Sources</h3>
-              <p className="text-[11px] text-muted-foreground">{countLabel}</p>
+              <SourcesHeaderText count={sources.length} settling={settling} />
             </div>
             <Button
               variant="ghost"
@@ -97,12 +150,18 @@ export function ChatSourcesPanel({
             </Button>
           </header>
 
-          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-            {sources.map((source, idx) => (
-              <SourceCard key={`${source.documentId}-${idx}`} source={source} />
-            ))}
-          </div>
+          <SourcesList sources={sources} settling={settling} />
         </div>
+
+        {open && (
+          <ResizeHandle
+            side="left"
+            dragging={dragging}
+            onPointerDown={onHandlePointerDown}
+            ariaLabel="Resize sources panel"
+            className="left-0"
+          />
+        )}
       </aside>
     </>
   );

@@ -219,10 +219,18 @@
   50%      { transform: scale(1.06); }
 }
 
+/* Pure-opacity fade — used to settle the sources panel from its retrieved
+   set to the final cited set without an alarming shrink/renumber. */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
 .animate-pulse-dot      { animation: pulse-dot 1.3s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
 .animate-chip-out       { animation: chip-out 0.18s ease-in both; }
 .animate-slide-in-right { animation: slide-in-right 0.2s ease; }
 .animate-fade-in-up     { animation: fade-in-up 0.2s ease both; }
+.animate-fade-in        { animation: fade-in 0.28s ease both; }
 .animate-spin-slow      { animation: spin-slow 0.8s linear infinite; }
 .animate-pulse-soft     { animation: pulse-soft 1.6s ease-in-out infinite; }
 

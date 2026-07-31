@@ -28,6 +28,7 @@ import { api } from "@/convex/_generated/api";
 import { useChatContext } from "@/components/chat/chat-provider";
 import { cn, sanitizeChatTitle } from "@/lib/utils";
 import { isDirectorEmail } from "@/lib/access";
+import { useResizablePanel, ResizeHandle } from "@/components/ui/resizable-panel";
 
 type SidebarMode = "student" | "admin";
 
@@ -293,10 +294,10 @@ export function SidebarContent({ mode }: { mode: SidebarMode }) {
         <Image
           src="/eg-logo.png"
           alt="NYU Tandon General Engineering"
-          width={160}
-          height={40}
+          width={188}
+          height={47}
           priority
-          className="mb-1.5 block h-auto w-[160px]"
+          className="mb-2 block h-auto w-[188px]"
         />
         <div className="text-[11px] tracking-wide text-sidebar-muted">
           {course?.code ? `${course.code} · Course Assistant` : "Course Assistant"}
@@ -313,9 +314,28 @@ export function SidebarContent({ mode }: { mode: SidebarMode }) {
 }
 
 export function PurpleSidebar({ mode }: { mode: SidebarMode }) {
+  // Drag-resizable with a persisted width (desktop only). Default is a touch
+  // wider than the old fixed 260px so the nav and logo breathe.
+  const { width, dragging, onHandlePointerDown } = useResizablePanel({
+    storageKey: "eg:left-sidebar-width",
+    defaultWidth: 288,
+    minWidth: 240,
+    maxWidth: 420,
+    side: "right",
+  });
+
   return (
-    <aside className="hidden h-screen w-[260px] shrink-0 bg-sidebar lg:block">
+    <aside
+      className="relative hidden h-screen shrink-0 bg-sidebar lg:block"
+      style={{ width }}
+    >
       <SidebarContent mode={mode} />
+      <ResizeHandle
+        side="right"
+        dragging={dragging}
+        onPointerDown={onHandlePointerDown}
+        ariaLabel="Resize navigation sidebar"
+      />
     </aside>
   );
 }

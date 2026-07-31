@@ -18,14 +18,6 @@ const FILTERS: Array<{ value: FilterValue; label: string }> = [
   { value: "all", label: "All" },
 ];
 
-interface QueueItem {
-  _id: Id<"queryClusters">;
-  question: string;
-  timesAsked: number;
-  avgConfidence: number;
-  lastAsked: number;
-}
-
 export default function QueryReviewPage() {
   const course = useQuery(api.courses.getActive);
   const queue = useQuery(

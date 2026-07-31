@@ -6,9 +6,12 @@ import { MODELS } from "@/lib/constants";
  * until something works. Order: newest → oldest, all known good IDs.
  */
 export const MODEL_FALLBACKS: Record<string, string[]> = {
-  // answer model: Claude Sonnet line
+  // answer model: Claude Sonnet line. The default is claude-sonnet-5; if a
+  // deployment's API tier doesn't yet resolve it, fall back to the prior
+  // default (claude-sonnet-4-6) then the older known-good Sonnet ids.
   [MODELS.answer]: [
     MODELS.answer,
+    "claude-sonnet-4-6",
     "claude-3-5-sonnet-20241022",
     "claude-3-5-sonnet-latest",
   ],

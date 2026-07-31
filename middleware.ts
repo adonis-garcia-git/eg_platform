@@ -22,12 +22,47 @@ const isPublicRoute = createRouteMatcher([
 
 const isAdminRoute = createRouteMatcher(["/admin(.*)"]);
 const isSuperadminRoute = createRouteMatcher(["/admin/settings(.*)"]);
+const isSignInRoute = createRouteMatcher(["/sign-in(.*)"]);
 
 function emailDomainOk(email: string | null | undefined): boolean {
   if (!email) return false;
   const at = email.lastIndexOf("@");
   if (at === -1) return false;
   return email.slice(at + 1).toLowerCase() === ALLOWED_EMAIL_DOMAIN;
+}
+
+/** Role-based landing page for an authenticated NYU user. */
+function landingFor(email: string, role: string | null): string {
+  const effectiveRole = isDirectorEmail(email) ? "superadmin" : role;
+  return effectiveRole === "admin" || effectiveRole === "superadmin"
+    ? "/admin/dashboard"
+    : "/";
+}
+
+/**
+ * A safe internal redirect target from the `redirect_url` query param:
+ * same-origin relative paths only (must start with a single "/"), never an
+ * absolute or protocol-relative URL — that would be an open redirect. Also
+ * refuses to bounce back to the sign-in page itself.
+ */
+function safeRedirectTarget(req: Request): string | null {
+  const raw = new URL(req.url).searchParams.get("redirect_url");
+  if (!raw) return null;
+  let candidate = raw;
+  try {
+    // Accept a full same-origin URL by reducing it to its path; reject
+    // cross-origin.
+    if (/^https?:\/\//i.test(raw)) {
+      const u = new URL(raw);
+      if (u.origin !== new URL(req.url).origin) return null;
+      candidate = u.pathname + u.search;
+    }
+  } catch {
+    return null;
+  }
+  if (!candidate.startsWith("/") || candidate.startsWith("//")) return null;
+  if (candidate.startsWith("/sign-in")) return null;
+  return candidate;
 }
 
 async function fetchEmailAndRole(
@@ -49,6 +84,32 @@ async function fetchEmailAndRole(
 }
 
 export default clerkMiddleware(async (auth, req) => {
+  // Already-signed-in users must never get stuck on the sign-in page. Bounce
+  // a valid NYU session off /sign-in (and its catch-all subpaths) to its
+  // destination — server-side so there's no flash of the form. A wrong-domain
+  // session is left on /sign-in to see the error (it's revoked on any gated
+  // route below), and signed-out visitors get the normal sign-in page.
+  if (isSignInRoute(req)) {
+    const { userId, sessionClaims } = await auth();
+    if (userId) {
+      let email =
+        (sessionClaims as { email?: string } | undefined)?.email ?? null;
+      let role =
+        (sessionClaims?.metadata as { role?: string } | undefined)?.role ??
+        null;
+      if (!email) {
+        const fetched = await fetchEmailAndRole(userId);
+        email = fetched.email;
+        role = role ?? fetched.role;
+      }
+      if (emailDomainOk(email)) {
+        const target = safeRedirectTarget(req) ?? landingFor(email!, role);
+        return Response.redirect(new URL(target, req.url));
+      }
+    }
+    return;
+  }
+
   if (isPublicRoute(req)) return;
 
   const { userId, sessionId, sessionClaims } = await auth.protect();

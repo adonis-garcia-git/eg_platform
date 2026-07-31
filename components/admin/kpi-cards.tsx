@@ -11,6 +11,10 @@ interface KpiCardsProps {
         answerRate: number;
         avgConfidence: number;
         queryChange: number;
+        // Added on the branch; may be absent until Convex is redeployed, so
+        // these are optional and the card degrades to "—".
+        citationVerifiedRate?: number | null;
+        unverifiedCount?: number;
       }
     | undefined;
   satisfactionPercent?: number;
@@ -26,8 +30,8 @@ export function KpiCards({
 }: KpiCardsProps) {
   if (data === undefined) {
     return (
-      <div className="flex flex-col gap-3.5 sm:flex-row">
-        {Array.from({ length: 5 }).map((_, i) => (
+      <div className="flex flex-col gap-3.5 sm:flex-row sm:flex-wrap">
+        {Array.from({ length: 6 }).map((_, i) => (
           <Skeleton key={i} className="h-[112px] flex-1 rounded-xl" />
         ))}
       </div>
@@ -41,6 +45,16 @@ export function KpiCards({
         ? `${(avgResponseMs / 1000).toFixed(1)}s`
         : `${Math.round(avgResponseMs)}ms`
       : "—";
+  const verifiedLabel =
+    data.citationVerifiedRate !== undefined &&
+    data.citationVerifiedRate !== null
+      ? `${data.citationVerifiedRate}%`
+      : "—";
+  const unverified = data.unverifiedCount;
+  const verifiedSub =
+    unverified !== undefined && unverified > 0
+      ? `${unverified} to review`
+      : "citations checked";
 
   return (
     <div className="flex flex-col gap-3.5 sm:flex-row sm:flex-wrap">
@@ -63,6 +77,11 @@ export function KpiCards({
         }
       />
       <StatCard label="Avg response" value={avgResponseLabel} />
+      <StatCard
+        label="Citations verified"
+        value={verifiedLabel}
+        sub={verifiedSub}
+      />
       <StatCard
         label="Docs indexed"
         value={docsIndexed !== undefined ? docsIndexed.toLocaleString() : "—"}

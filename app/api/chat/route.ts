@@ -50,6 +50,7 @@ import {
 } from "@/lib/constants";
 import { looksProfane } from "@/lib/profanity";
 import { getServerEnv } from "@/lib/env";
+import { deriveInstantTitle } from "@/lib/utils";
 import {
   withModelFallback,
   resolveFallbackChain,
@@ -1081,12 +1082,22 @@ export async function POST(req: Request) {
                   .replace(/^["']|["']$/g, "")
                   .replace(/^#+\s*/, "")
               );
-              if (title) {
-                await client.mutation(api.conversations.updateTitle, {
-                  id: convId,
-                  title,
-                });
-              }
+              if (!title) return;
+              // Manual-rename-wins: the conversation was created with an
+              // instant title derived from the first message. Only replace
+              // THAT instant title with the generated one — if the current
+              // title differs, the student renamed it, and a manual rename
+              // is never overwritten.
+              const current = await client.query(api.conversations.get, {
+                id: convId,
+              });
+              const currentTitle = (current?.title ?? "").trim();
+              const instant = deriveInstantTitle(lastUserText);
+              if (currentTitle && currentTitle !== instant) return;
+              await client.mutation(api.conversations.updateTitle, {
+                id: convId,
+                title,
+              });
             })
             .catch(() => {});
         }

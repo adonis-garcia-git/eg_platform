@@ -14,6 +14,7 @@ import type { SourceBadgeData } from "@/components/ui/source-badge";
 import { AlertTriangle, ChevronLeft, FileText, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { UIMessage } from "ai";
 import type { Id } from "@/convex/_generated/dataModel";
+import { deriveInstantTitle } from "@/lib/utils";
 
 export function ChatInterface() {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -23,6 +24,15 @@ export function ChatInterface() {
   const generateUploadUrl = useMutation(api.studentWork.generateUploadUrl);
   const createWork = useMutation(api.studentWork.create);
   const [inputValue, setInputValue] = useState("");
+  // In-flight send guard. The ref is the hard gate: it flips synchronously
+  // inside doSend/submitReview, so two clicks in the same tick (before any
+  // re-render) still can't both get through — useChat's `status` only
+  // updates asynchronously, and the AI SDK's Chat has no internal guard:
+  // two concurrent makeRequest calls interleave their writes and re-push
+  // the same assistant message (duplicate React keys). `isSending` mirrors
+  // the ref into state so every send affordance can also disable visually.
+  const sendInFlightRef = useRef(false);
+  const [isSending, setIsSending] = useState(false);
   const [rateLimitMessage, setRateLimitMessage] = useState<string | null>(null);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
@@ -429,6 +439,9 @@ export function ChatInterface() {
     async (text: string) => {
       const trimmed = text.trim();
       if (!courseId || !trimmed) return;
+      if (sendInFlightRef.current) return;
+      sendInFlightRef.current = true;
+      setIsSending(true);
 
       // Synchronous UI updates first — input clears instantly, the user
       // sees their message bubble pop in immediately.
@@ -443,6 +456,9 @@ export function ChatInterface() {
           convId = await createConversation({
             courseId,
             sessionId,
+            // Instant title so the conversation is never shown as "Untitled";
+            // the generated 3-8 word title replaces it once ready.
+            title: deriveInstantTitle(trimmed),
           });
           window.history.pushState(null, "", `/chat/${convId}`);
         }
@@ -458,6 +474,11 @@ export function ChatInterface() {
       } catch (err) {
         console.error("[chat] send failed:", err);
         setPendingUserText(null);
+      } finally {
+        // sendMessage resolves only after the stream fully settles, so the
+        // guard covers the entire in-flight window.
+        sendInFlightRef.current = false;
+        setIsSending(false);
       }
     },
     [
@@ -474,6 +495,9 @@ export function ChatInterface() {
   // parsing to finish (via the watchedWork query effect below) before sending.
   const submitReview = useCallback(async () => {
     if (!courseId || !attachedFile || !selectedRubricId) return;
+    if (sendInFlightRef.current) return;
+    sendInFlightRef.current = true;
+    setIsSending(true);
     const note = inputValue.trim();
 
     setRateLimitMessage(null);
@@ -483,7 +507,13 @@ export function ChatInterface() {
     try {
       let convId: Id<"conversations"> = conversationId!;
       if (!conversationId) {
-        convId = await createConversation({ courseId, sessionId });
+        convId = await createConversation({
+          courseId,
+          sessionId,
+          title: deriveInstantTitle(
+            note || `Review my ${attachedFile.name}`
+          ),
+        });
         window.history.pushState(null, "", `/chat/${convId}`);
         setConversationId(convId);
       }
@@ -522,6 +552,11 @@ export function ChatInterface() {
       setRateLimitMessage(
         "Couldn't upload that file. Please try again with a PDF, document, image, or text file."
       );
+    } finally {
+      // The upload phase is done; `pendingReview` keeps the input disabled
+      // until parsing finishes and the deferred sendMessage takes over.
+      sendInFlightRef.current = false;
+      setIsSending(false);
     }
   }, [
     courseId,
@@ -545,6 +580,8 @@ export function ChatInterface() {
       const { rubricDocumentId, workType: wt, note } = pendingReview;
       const convId = conversationId;
       setPendingReview(null);
+      sendInFlightRef.current = true;
+      setIsSending(true);
       sendMessage(
         { text: note || `Please review my ${wt.replace("_", " ")}.` },
         {
@@ -557,7 +594,10 @@ export function ChatInterface() {
             workType: wt,
           },
         }
-      );
+      ).finally(() => {
+        sendInFlightRef.current = false;
+        setIsSending(false);
+      });
     } else if (watchedWork.status === "error") {
       setPendingReview(null);
       setPendingUserText(null);
@@ -652,6 +692,12 @@ export function ChatInterface() {
               persistedIds={persistedIds}
               pendingUserText={pendingUserText}
               isThinking={pendingUserText !== null || status === "submitted"}
+              suggestionsDisabled={
+                isSending ||
+                status === "submitted" ||
+                status === "streaming" ||
+                pendingReview !== null
+              }
             />
           )}
         </div>
@@ -660,6 +706,7 @@ export function ChatInterface() {
           onChange={setInputValue}
           onSubmit={onSubmit}
           isLoading={
+            isSending ||
             status === "submitted" ||
             status === "streaming" ||
             pendingReview !== null

@@ -40,7 +40,9 @@ function CustomTooltip({
   return (
     <ChartTooltipFrame>
       <div className="font-semibold text-foreground">{hourLabel}</div>
-      <div className="text-muted-foreground">{count} queries</div>
+      <div className="text-muted-foreground tabular-nums">
+        {count} {count === 1 ? "query" : "queries"}
+      </div>
     </ChartTooltipFrame>
   );
 }
@@ -60,7 +62,7 @@ export function HourlyChart({ data }: HourlyChartProps) {
         Queries by Hour of Day
       </div>
       <p className="mb-4 text-xs text-muted-foreground">
-        Average over last 7 days · Peak hours in violet
+        Total over last 7 days · Peak hours in violet
       </p>
       <div className="h-[180px] w-full">
         <ResponsiveContainer width="100%" height="100%">

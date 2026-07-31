@@ -88,13 +88,15 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
         </SheetHeader>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          {/* Thumbnail */}
+          {/* Preview: the card hugs its content and is capped so a full-page
+              PDF or a tall image scrolls inside the frame instead of showing
+              a clipped blank slice. `overflow-y-auto` only kicks in when the
+              content exceeds the cap, so short previews leave no dead space. */}
           <div
             className={cn(
-              "relative flex w-full items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40 shadow-sm",
+              "relative flex max-h-[52vh] w-full items-center justify-center overflow-y-auto rounded-lg border border-border bg-muted/40 shadow-sm",
               "focus-within:ring-2 focus-within:ring-primary"
             )}
-            style={{ maxHeight: "60vh" }}
           >
             {driveThumbnailUrl && !imageFailed ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -103,7 +105,7 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
                 alt={source?.documentTitle ?? "Source preview"}
                 referrerPolicy="no-referrer"
                 onError={() => setImageFailed(true)}
-                className="max-h-[60vh] w-full object-contain"
+                className="w-full object-contain"
               />
             ) : isImageStorage && storageUrl && !imageFailed ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -111,10 +113,10 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
                 src={storageUrl}
                 alt={source?.documentTitle ?? "Source diagram"}
                 onError={() => setImageFailed(true)}
-                className="max-h-[60vh] w-full object-contain"
+                className="w-full object-contain"
               />
             ) : isPdfStorage && storageUrl ? (
-              <div className="max-h-[60vh] w-full overflow-hidden">
+              <div className="w-full">
                 <PdfThumbnail
                   url={storageUrl}
                   pageNumber={source?.page ?? 1}
@@ -137,11 +139,18 @@ export function SourceDrawer({ source, open, onOpenChange }: SourceDrawerProps) 
             )}
           </div>
 
-          {/* Cited snippet */}
+          {/* Cited snippet — shown in full (already capped to SNIPPET_MAX
+              chars) so it never clips mid-line, with foreground text and a
+              violet accent rule that reads cleanly in light and dark. */}
           {snippet && (
-            <blockquote className="mt-5 line-clamp-2 rounded-lg bg-primary/5 px-4 py-3 text-sm italic text-muted-foreground">
-              {snippet}
-            </blockquote>
+            <figure className="mt-5">
+              <figcaption className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-primary">
+                Cited passage
+              </figcaption>
+              <blockquote className="rounded-lg border-l-2 border-primary/50 bg-primary/5 px-4 py-3 text-sm italic leading-relaxed text-foreground/80">
+                {snippet}
+              </blockquote>
+            </figure>
           )}
         </div>
 

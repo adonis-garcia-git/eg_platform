@@ -92,6 +92,22 @@ export const getOverviewStats = query({
         ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
         : 0;
 
+    // Citation-verification health (admin-only; the student-facing banner was
+    // removed). Rate is over answers that ran verification (have the metadata
+    // field); unverifiedCount is answers with at least one unsupported
+    // citation — the actionable number.
+    const verifiable = messages.filter(
+      (m) => m.metadata?.citationVerified !== undefined
+    );
+    const verifiedCount = verifiable.filter(
+      (m) => m.metadata?.citationVerified === true
+    ).length;
+    const unverifiedCount = verifiable.length - verifiedCount;
+    const citationVerifiedRate =
+      verifiable.length > 0
+        ? Math.round((verifiedCount / verifiable.length) * 100)
+        : null;
+
     return {
       totalQueries,
       uniqueSessions,
@@ -99,6 +115,9 @@ export const getOverviewStats = query({
       avgConfidence,
       queryChange,
       avgResponseMs,
+      citationVerifiedRate,
+      unverifiedCount,
+      verifiableCount: verifiable.length,
     };
   },
 });
@@ -165,10 +184,10 @@ export const getHourlyActivity = query({
       totals[hour] += 1;
     }
 
-    return totals.map((count, hour) => ({
-      hour,
-      count: Math.round((count / 7) * 10) / 10,
-    }));
+    // Integer count of queries in each hour-of-day bucket over the last 7
+    // days. (Previously divided by 7 for a per-day average, which surfaced
+    // nonsensical fractions like "0.3 queries" under a count axis.)
+    return totals.map((count, hour) => ({ hour, count }));
   },
 });
 

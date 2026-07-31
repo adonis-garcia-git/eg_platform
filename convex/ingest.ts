@@ -91,7 +91,10 @@ async function describeImage(
   return data.content[0].text;
 }
 
-async function extractText(
+// Exported for reuse by the continuous Drive sync re-ingest path
+// (convex/driveSync.ts), which stages chunks for an atomic swap instead of
+// going through processDocument.
+export async function extractText(
   fileBuffer: ArrayBuffer,
   fileType: string
 ): Promise<string> {
@@ -115,7 +118,7 @@ async function extractText(
   return buffer.toString("utf-8");
 }
 
-async function splitText(text: string): Promise<string[]> {
+export async function splitText(text: string): Promise<string[]> {
   const splitter = new RecursiveCharacterTextSplitter({
     chunkSize: CHUNK_SIZE,
     chunkOverlap: CHUNK_OVERLAP,
@@ -125,7 +128,7 @@ async function splitText(text: string): Promise<string[]> {
   return docs.map((doc) => doc.pageContent);
 }
 
-async function getEmbeddings(texts: string[]): Promise<number[][]> {
+export async function getEmbeddings(texts: string[]): Promise<number[][]> {
   const allEmbeddings: number[][] = [];
 
   for (let i = 0; i < texts.length; i += EMBEDDING_BATCH_SIZE) {
@@ -200,7 +203,7 @@ ${chunkText}`;
   return data.content[0].text;
 }
 
-async function generateContextSummaries(
+export async function generateContextSummaries(
   chunkTexts: string[],
   documentTitle: string,
   category: string

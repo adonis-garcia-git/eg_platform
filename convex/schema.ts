@@ -84,6 +84,15 @@ export default defineSchema({
     driveFileId: v.optional(v.string()),
     driveWebViewLink: v.optional(v.string()),
     driveModifiedTime: v.optional(v.string()),
+    // Content fingerprint from Drive (md5Checksum for binary files; Google
+    // Docs have none, so modifiedTime/version is the fallback signal).
+    driveChecksum: v.optional(v.string()),
+    driveVersion: v.optional(v.string()),
+    // Provenance: "drive" rows are owned by continuous Drive sync and are
+    // read-only in the admin UI. Absent on legacy rows — treat driveFileId
+    // presence (with sync enabled) as drive-managed.
+    source: v.optional(v.union(v.literal("manual"), v.literal("drive"))),
+    lastSyncedAt: v.optional(v.number()),
     mimeType: v.optional(v.string()),
     pageCount: v.optional(v.number()),
     localFileHash: v.optional(v.string()),
@@ -141,6 +150,11 @@ export default defineSchema({
     }),
     embedding: v.array(v.float64()),
     embeddingModel: v.string(),
+    // Staged replacement chunks during a Drive re-ingest. Retrieval filters
+    // these out post-search; the atomic swap mutation clears the flag in the
+    // same transaction that deletes the old chunks, so a half-indexed doc is
+    // never visible.
+    pending: v.optional(v.boolean()),
   })
     .index("by_document", ["documentId"])
     .index("by_course", ["courseId"])
@@ -366,6 +380,52 @@ export default defineSchema({
       dimensions: 1536,
       filterFields: ["courseId"],
     }),
+
+  // ── Drive Sync State (continuous folder sync, one row per course) ──
+  driveSyncState: defineTable({
+    courseId: v.id("courses"),
+    folderId: v.string(),
+    enabled: v.boolean(),
+    // Drive Changes API delta token. Absent → next run does a full listing
+    // of the folder and seeds the token.
+    pageToken: v.optional(v.string()),
+    status: v.union(
+      v.literal("idle"),
+      v.literal("running"),
+      v.literal("paused_for_review")
+    ),
+    // Lock timestamp for the "running" status; a run older than the
+    // staleness window is treated as crashed and can be taken over.
+    runStartedAt: v.optional(v.number()),
+    lastSyncAt: v.optional(v.number()),
+    // Periodic full-listing reconcile (24h safety net against missed deltas).
+    lastFullReconcileAt: v.optional(v.number()),
+    lastResult: v.optional(
+      v.union(v.literal("success"), v.literal("error"))
+    ),
+    lastError: v.optional(v.string()),
+    lastStats: v.optional(
+      v.object({
+        added: v.number(),
+        updated: v.number(),
+        removed: v.number(),
+        renamed: v.number(),
+        errors: v.array(v.string()),
+      })
+    ),
+    // Removals held back by the mass-deletion safety rail, awaiting admin
+    // confirm/dismiss.
+    pendingRemovals: v.optional(
+      v.array(
+        v.object({
+          documentId: v.id("documents"),
+          title: v.string(),
+          driveFileId: v.string(),
+        })
+      )
+    ),
+    updatedAt: v.number(),
+  }).index("by_course", ["courseId"]),
 
   // ── Query Rate Limits ──────────────────────────────────────
   queryLimits: defineTable({

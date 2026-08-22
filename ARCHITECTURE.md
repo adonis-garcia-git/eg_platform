@@ -27,7 +27,7 @@ graph TB
     end
 
     subgraph "External Services"
-        Claude[Claude Sonnet 4.6]
+        Claude[Claude Sonnet 4.5]
         Haiku[Claude Haiku 4.5]
         OR[OpenRouter / Qwen3]
         Clerk[Clerk Auth]
@@ -66,7 +66,7 @@ graph TB
 7. **Vector search** → `chunks.by_embedding` index, filtered by courseId
 8. **Re-ranking** → Claude Haiku scores top chunks for relevance
 9. **Build system prompt** → inject top chunks with citations
-10. **Stream response** → Claude Sonnet 4.6, temperature 0
+10. **Stream response** → Claude Sonnet 4.5, temperature 0
 11. **onFinish**: save assistant message, store in cache, assign to cluster, generate title
 
 ## Data Flow: Document Ingestion

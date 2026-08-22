@@ -21,8 +21,6 @@ OPENROUTER_API_KEY=
 # Resend (for email digests)
 RESEND_API_KEY=
 
-# App
-NEXT_PUBLIC_APP_URL=         # https://eg-qa.vercel.app or custom domain
 ```
 
 ## Vercel Deployment

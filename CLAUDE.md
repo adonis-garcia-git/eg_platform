@@ -4,13 +4,13 @@ RAG-powered Q&A platform for NYU Tandon's General Engineering freshman course. S
 
 ## Tech Stack
 
-- **Framework**: Next.js 16 (App Router, TypeScript, Tailwind CSS)
+- **Framework**: Next.js 15 (App Router, TypeScript, Tailwind CSS)
 - **Backend/DB**: Convex (real-time database, serverless functions, vector search, file storage)
 - **Auth**: Clerk (student vs admin roles via publicMetadata)
-- **LLM**: Claude Sonnet 4.6 via Anthropic API (`@ai-sdk/anthropic`)
+- **LLM**: Claude Sonnet 4.5 (`claude-sonnet-4-5-20250414`) via Anthropic API (`@ai-sdk/anthropic`); Claude Haiku 4.5 (`claude-haiku-4-5-20251001`) for query reformulation, re-ranking, and summaries
 - **Streaming**: Vercel AI SDK (`ai`, `@ai-sdk/react`)
 - **Embeddings**: Qwen3-Embedding-8B via OpenRouter (OpenAI-compatible API, 1536 dimensions)
-- **RAG**: LangChain.js (`@langchain/core`, `@langchain/textsplitters`, `@langchain/anthropic`)
+- **RAG**: LangChain.js (`@langchain/core`, `@langchain/textsplitters`, `@langchain/openai`)
 - **UI Components**: shadcn/ui + Radix UI + Tailwind
 - **Charts**: Recharts (admin dashboard)
 - **Deployment**: Vercel Pro
@@ -23,21 +23,31 @@ app/
 │   ├── layout.tsx
 │   ├── page.tsx         # Landing/new chat
 │   └── chat/[id]/page.tsx
-├── (admin)/             # Admin routes (Clerk auth + admin role required)
+├── admin/               # Admin routes (Clerk auth + admin role required)
 │   ├── layout.tsx
 │   ├── dashboard/page.tsx
 │   ├── documents/page.tsx
-│   └── questions/page.tsx
+│   ├── questions/page.tsx
+│   └── settings/page.tsx
 ├── (auth)/sign-in/[[...sign-in]]/page.tsx
 ├── api/chat/route.ts    # Streaming endpoint (Edge runtime)
+├── api/webhooks/clerk/route.ts  # Clerk -> Convex user sync
 └── layout.tsx           # Root layout with providers
 convex/
 ├── schema.ts            # Database schema (see docs/SCHEMA.md)
 ├── documents.ts         # Document CRUD + upload flow
-├── chunks.ts            # Chunk storage + vector search
+├── chunks.ts            # Chunk storage
+├── search.ts            # Vector search action
+├── conversations.ts     # Conversation CRUD
 ├── messages.ts          # Chat messages + conversation history
 ├── feedback.ts          # Thumbs up/down
-├── analytics.ts         # Query analytics + clustering
+├── analytics.ts         # Query analytics
+├── clustering.ts        # Query clustering + labeling
+├── cache.ts             # Semantic response cache
+├── rateLimits.ts        # Per-session daily rate limits
+├── users.ts             # User records synced from Clerk
+├── courses.ts           # Course records
+├── email.ts             # Digest emails via Resend
 └── crons.ts             # Scheduled jobs (clustering, digests)
 lib/
 ├── rag/                 # RAG pipeline utilities
@@ -124,5 +134,5 @@ See `docs/NIA_SOURCES.md` for project-specific sources to index and tracking.
 ## Testing & Verification
 
 - After making changes, always run `npm run typecheck && npm run lint`
-- Test RAG pipeline changes by running: `npx convex run chunks:testSearch --args '{"query": "lab deadline", "courseId": "<id>"}'`
+- Test RAG pipeline changes end-to-end through the chat UI (`npm run dev`); vector search lives in the `search:vectorSearch` Convex action, which takes a precomputed embedding, so there is no simple CLI query command
 - Verify Convex schema changes compile: `npx convex dev --once`

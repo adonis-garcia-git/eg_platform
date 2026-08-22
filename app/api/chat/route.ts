@@ -175,7 +175,7 @@ export async function POST(req: Request) {
       role: "assistant",
       content: cached.responseText,
       metadata: {
-        model: "claude-sonnet-4-5-20250414",
+        model: "claude-sonnet-5",
         promptVersion: PROMPT_VERSION,
         inputTokens: 0,
         outputTokens: 0,
@@ -237,10 +237,11 @@ export async function POST(req: Request) {
 
   // Stream response
   const result = streamText({
-    model: anthropic("claude-sonnet-4-5-20250414"),
+    model: anthropic("claude-sonnet-5"),
     system,
     messages: modelMessages,
-    temperature: 0,
+    // claude-sonnet-5 rejects non-default sampling params (400); determinism
+    // is steered via the system prompt instead of temperature 0.
     maxOutputTokens: 1000,
     experimental_telemetry: {
       isEnabled: true,
@@ -278,7 +279,7 @@ export async function POST(req: Request) {
         content: text, // Save full text including follow-up suggestions
         sources: sources.length > 0 ? sources : undefined,
         metadata: {
-          model: "claude-sonnet-4-5-20250414",
+          model: "claude-sonnet-5",
           promptVersion: PROMPT_VERSION,
           inputTokens: usage.inputTokens ?? 0,
           outputTokens: usage.outputTokens ?? 0,

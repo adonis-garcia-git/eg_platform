@@ -28,6 +28,10 @@ export default function QueryReviewPage() {
     api.corrections.list,
     course ? { courseId: course._id } : "skip"
   );
+  const documents = useQuery(
+    api.documents.list,
+    course ? { courseId: course._id } : "skip"
+  );
 
   const saveMutation = useMutation(api.corrections.save);
   const dismissMutation = useMutation(api.corrections.dismiss);
@@ -134,12 +138,18 @@ export default function QueryReviewPage() {
     }
   }
 
-  const PIN_OPTIONS = [
-    "Course Syllabus p.3",
-    "Lab Manual p.8",
-    "Lecture 01 Slides p.5",
-    "Lab 1 p.2",
-  ];
+  // Pinnable sources are the course's indexed documents. Labels already
+  // pinned on a saved correction stay listed even if the document has since
+  // been deleted or renamed, so they can still be seen and unpinned.
+  const pinOptions = useMemo(() => {
+    const titles = (documents ?? [])
+      .filter((d) => d.status === "ready")
+      .map((d) => d.title)
+      .sort((a, b) => a.localeCompare(b));
+    const options = new Set(titles);
+    for (const label of pinned) options.add(label);
+    return Array.from(options);
+  }, [documents, pinned]);
 
   return (
     <div className="flex h-screen flex-col bg-secondary">
@@ -283,8 +293,14 @@ export default function QueryReviewPage() {
                 <div className="mb-2 text-xs font-bold uppercase tracking-[0.07em] text-muted-foreground">
                   Pin Sources
                 </div>
+                {pinOptions.length === 0 && (
+                  <div className="text-[13px] text-muted-foreground">
+                    No indexed documents yet — upload course documents to pin
+                    them as sources.
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-1.5">
-                  {PIN_OPTIONS.map((s) => {
+                  {pinOptions.map((s) => {
                     const active = pinned.has(s);
                     return (
                       <button

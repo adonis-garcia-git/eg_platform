@@ -7,6 +7,7 @@ import { embedQueryHttp } from "@/lib/rag/embeddings";
 import { MULTI_QUERY_PROMPT, RERANK_PROMPT } from "@/lib/rag/prompt";
 import type { ConfidenceLevel } from "@/lib/rag/prompt";
 import { withModelFallback } from "@/lib/rag/model-fallback";
+import { samplingParams } from "@/lib/model-caps";
 import type { Id } from "@/convex/_generated/dataModel";
 
 export interface RetrievedChunk {
@@ -48,7 +49,7 @@ async function expandQuery(
       generateText({
         model: anthropic(modelId),
         prompt: MULTI_QUERY_PROMPT.replace("{question}", query),
-        temperature: 0,
+        ...samplingParams(modelId),
         maxOutputTokens: 200,
       })
     );
@@ -110,7 +111,7 @@ async function rerankChunks(
           "{passages_with_numbers}",
           passagesWithNumbers
         ),
-        temperature: 0,
+        ...samplingParams(modelId),
         maxOutputTokens: 100,
       })
     );

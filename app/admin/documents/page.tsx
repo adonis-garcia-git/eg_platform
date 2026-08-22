@@ -278,6 +278,7 @@ export default function DocumentsPage() {
         open={uploadOpen}
         onOpenChange={setUploadOpen}
         courseId={course._id}
+        categories={allTypes}
       />
 
       <DeleteDocumentDialog

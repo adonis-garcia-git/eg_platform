@@ -16,14 +16,14 @@ export const seedCourse = mutation({
     const now = Date.now();
     const courseId = await ctx.db.insert("courses", {
       name: "Introduction to Engineering & Design",
-      code: "EG 1003",
+      code: "EG 1004",
       semester: "Spring 2026",
       isActive: true,
       settings: {
         maxQueriesPerDay: 50,
         systemPrompt: "",
         topK: 8,
-        similarityThreshold: 0.7,
+        similarityThreshold: 0.4,
         embeddingModel: "qwen3-embedding-8b",
         embeddingDimensions: 1536,
       },

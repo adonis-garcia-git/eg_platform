@@ -19,7 +19,7 @@ interface ChatContextValue {
   courseId: Id<"courses"> | null;
   courseLoading: boolean;
   conversationId: Id<"conversations"> | null;
-  setConversationId: (id: Id<"conversations">) => void;
+  setConversationId: (id: Id<"conversations"> | null) => void;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -54,8 +54,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     () => ({ sessionId, courseId, courseLoading, conversationId, setConversationId }),
     [sessionId, courseId, courseLoading, conversationId]
   );
-
-  if (!sessionId) return null;
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

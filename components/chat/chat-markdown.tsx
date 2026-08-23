@@ -64,26 +64,31 @@ export function normalizeMathDelimiters(text: string): string {
 interface ChatMarkdownProps {
   children: string;
   className?: string;
+  /** react-markdown-style element overrides (e.g. citation-marker links). */
+  components?: React.ComponentProps<typeof Streamdown>["components"];
 }
 
 // Rich markdown renderer for assistant messages: GFM + KaTeX math, shiki
 // syntax highlighting, and mermaid diagrams, with streaming-aware parsing.
 // Streamdown sanitizes raw HTML (rehype-sanitize + rehype-harden) by
 // default, so model output cannot inject scripts or event handlers.
-export function ChatMarkdown({ children, className }: ChatMarkdownProps) {
+export function ChatMarkdown({
+  children,
+  className,
+  components,
+}: ChatMarkdownProps) {
   const mermaid = useMermaidPlugin();
   const plugins = useMemo(
     () => (mermaid ? { code, math, mermaid } : { code, math }),
     [mermaid]
   );
 
+  // Typography rhythm comes from the surrounding `.answer-md` block
+  // (globals.css), so no spacing utilities here — only width freedom.
   return (
     <Streamdown
-      className={cn(
-        "prose prose-sm dark:prose-invert max-w-none",
-        "[&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5",
-        className
-      )}
+      className={cn("max-w-none", className)}
+      components={components}
       plugins={plugins}
       controls={{
         table: false,

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>EG Platform — NYU Tandon EG 1004</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body, #root { height: 100%; }
+  body { font-family: 'DM Sans', sans-serif; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(87,6,140,0.25); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(87,6,140,0.45); }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); }
+    40% { transform: translateY(-6px); }
+  }
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .page-enter { animation: fadeIn 0.2s ease both; }
+  @keyframes slideInRight {
+    from { transform: translateX(100%); }
+    to { transform: translateX(0); }
+  }
+  button { font-family: 'DM Sans', sans-serif; }
+  textarea, input { font-family: 'DM Sans', sans-serif; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="eg-sidebar.jsx"></script>
+<script type="text/babel" src="eg-chat.jsx"></script>
+<script type="text/babel" src="eg-admin.jsx"></script>
+<script type="text/babel" src="eg-login.jsx"></script>
+<script type="text/babel" src="ios-frame.jsx"></script>
+<script type="text/babel" src="eg-features.jsx"></script>
+
+<script type="text/babel">
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "chatStyle": "preview",
+  "citationStyle": "inline"
+}/*EDITMODE-END*/;
+
+function App() {
+  const [page, setPage] = React.useState("chat");
+  const [adminMode, setAdminMode] = React.useState(false);
+  const [user, setUser] = React.useState(null);
+  const [activeHistoryId, setActiveHistoryId] = React.useState("h1");
+
+  const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
+
+  const handleLogin = (role) => {
+    const names = { student: "Alex Johnson", admin: "Prof. Martinez" };
+    setUser({ name: names[role], email: role === "admin" ? "martinez@nyu.edu" : "aj4521@nyu.edu", role });
+    setAdminMode(role === "admin");
+    setPage(role === "admin" ? "dashboard" : "chat");
+  };
+
+  const handleLogout = () => { setUser(null); setAdminMode(false); setPage("chat"); };
+  const handleSetAdminMode = (val) => {
+    if (val && user?.role !== "admin") return;
+    setAdminMode(val);
+    setPage(val ? "dashboard" : "chat");
+  };
+
+  if (!user) return <LoginPage onLogin={handleLogin}/>;
+
+  const pageComponents = {
+    chat:        <ChatPage       chatStyle={tweaks.chatStyle} citationStyle={tweaks.citationStyle} activeHistoryId={activeHistoryId}/>,
+
+    dashboard:   <DashboardPage/>,
+    documents:   <DocumentsPage/>,
+    review:      <QueryReviewPage/>,
+    playground:  <PlaygroundPage/>,
+    health:      <HealthPage/>,
+    onboarding:  <OnboardingPage setPage={setPage}/>,
+  };
+
+  return (
+    <div style={{ display: "flex", height: "100vh", background: "#F4F0FA", overflow: "hidden" }}>
+      <Sidebar
+        page={page} setPage={setPage}
+        adminMode={adminMode} setAdminMode={handleSetAdminMode}
+        userRole={user.role} userName={user.name}
+        onLogout={handleLogout}
+        activeHistoryId={activeHistoryId}
+        setActiveHistoryId={setActiveHistoryId}
+        onNewChat={() => { setActiveHistoryId(null); setPage("chat"); }}
+      />
+      <main key={page} className="page-enter" style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" }}>
+        {pageComponents[page] || pageComponents.chat}
+      </main>
+      <TweaksPanel>
+        <TweakSection label="Chat Layout">
+          <TweakRadio label="Style"
+            options={[
+              { value: "thread",   label: "Thread" },
+              { value: "split",    label: "Split" },
+              { value: "document", label: "Document" },
+              { value: "preview",  label: "Doc Preview" },
+            ]}
+            value={tweaks.chatStyle} onChange={v => setTweak("chatStyle", v)}
+          />
+        </TweakSection>
+        <TweakSection label="Citations">
+          <TweakRadio label="Style"
+            options={[
+              { value: "inline",      label: "Badges" },
+              { value: "collapsible", label: "Collapsible" },
+              { value: "footnotes",   label: "Footnotes" },
+            ]}
+            value={tweaks.citationStyle} onChange={v => setTweak("citationStyle", v)}
+          />
+        </TweakSection>
+      </TweaksPanel>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App/>);
+</script>
+</body>
+</html>

@@ -1,175 +1,135 @@
 # RAG Pipeline Architecture
 
+> Reconciled after Phase 5. The chat path **buffers then verifies** before
+> streaming (it does not stream the raw model output live). Source of truth:
+> `app/api/chat/route.ts`, `lib/rag/*`, `convex/ingest.ts`.
+
 ## Overview
 
 ```
-Student Question → Embed Query → Vector Search → Re-rank → Prompt Assembly → Claude Sonnet → Stream Response
-                                                                                    ↓
-                                                                          Log to Convex (messages table)
+Question
+  → embed → semantic-cache check (hit: emit cached, done)
+  → retrieveChunks (multi-query RRF + Haiku rerank, confidence)
+  → buildSystemPrompt (numbered passages)
+  → generateText (Claude Sonnet, temp 0)        [buffered, not streamed live]
+  → verify citations  → repair once if needed
+  → emit (text + data-sources + data-verified + data-followups)
+  → persist to Convex (cache ONLY if citation-verified)
 ```
 
-## 1. Document Ingestion (Admin Upload)
+Runtime: `app/api/chat/route.ts` is `runtime = "nodejs"`, `maxDuration = 300`.
+Streaming uses the AI SDK v6 `createUIMessageStream` with manual data parts.
+
+## 1. Document Ingestion (`convex/ingest.ts`, `"use node"` action)
 
 ```
-Admin uploads file → Convex file storage → Parse document → Split into chunks → Generate embeddings → Store in chunks table
+Upload → Convex storage → extract text → split → context summaries → embed → store chunks
 ```
 
-### Parsing by File Type
-- **PDF**: Use `pdf-parse` (npm) — extract text preserving page numbers
-- **DOCX**: Use `mammoth` (npm) — convert to text, preserve headings as metadata
-- **PPTX**: Use `pptx-parser` or custom unzip + XML parse — chunk per slide, slide title as section heading
-- **TXT/MD**: Direct text, split on headers
+### Parsing by file type (`extractText` + image branch)
+- **PDF**: `pdf-parse`
+- **DOCX**: `mammoth`
+- **TXT / MD / code**: UTF-8 decode
+- **Images** (`image/png|jpeg|webp|gif`, Phase 3): `describeImage()` sends the
+  image to Claude vision (`MODELS.vision`, course override `settings.visionModel`)
+  and uses the returned description as the chunk text. The chunk carries
+  `metadata.mediaType:"diagram"` and `metadata.imageStorageId = document.storageId`.
+  (Image-only PDF pages and PPTX are NOT yet handled.)
 
-### Chunking Strategy
-```typescript
-import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
+### Chunking
+`RecursiveCharacterTextSplitter`, `chunkSize 1000`, `chunkOverlap 150`,
+separators `["\n\n","\n",". "," ",""]`.
 
-const splitter = new RecursiveCharacterTextSplitter({
-  chunkSize: 1000,        // ~250 tokens
-  chunkOverlap: 150,      // 15% overlap (NVIDIA optimal)
-  separators: ["\n\n", "\n", ". ", " ", ""],
-});
-```
-
-### Contextual RAG (Anthropic technique)
-After splitting, for each chunk, call Claude to generate a 1-2 sentence context summary:
-```
-"Given this document titled '{title}', summarize in 1-2 sentences what context this chunk provides:
-{chunk_text}"
-```
-Store in `contextSummary` field. Prepend to chunk content during embedding for richer vector representation.
+### Contextual RAG
+For each chunk, Haiku generates a 1-2 sentence context summary; it is prepended
+(`Context: ...\n\n{chunk}`) before embedding and stored in `contextSummary`.
 
 ### Embedding
-```typescript
-import { OpenAIEmbeddings } from "@langchain/openai";
+Qwen3-Embedding-8B via OpenRouter, 1536 dims. Queries are prefixed with an
+instruction string for asymmetric retrieval (see `lib/rag/embeddings.ts`).
 
-const embeddings = new OpenAIEmbeddings({
-  modelName: "qwen/qwen3-embedding-8b",
-  openAIApiKey: process.env.OPENROUTER_API_KEY,
-  configuration: { baseURL: "https://openrouter.ai/api/v1" },
-  dimensions: 1536,
-});
+## 2. Query Processing (`app/api/chat/route.ts` + `lib/rag/retriever.ts`)
 
-// For queries, prepend instruction for better retrieval:
-const queryEmbedding = await embeddings.embedQuery(
-  `Instruct: Given a student question about a university course, retrieve relevant passages\nQuery: ${question}`
-);
-```
+### Step 0: Work-review branch (Phase 5)
+If the request body carries `workId` + `rubricDocumentId` + `workType`, the route
+takes the review path instead (see section 6): it skips the cache and grounds a
+rubric-aligned critique.
 
-## 2. Query Processing (Student Chat)
+### Step 1: Semantic cache
+Embed the query, check `semanticCache` by vector similarity (high-similarity
+match). On hit, the cached answer is emitted as one text block. Only
+citation-verified answers are ever written to the cache.
 
-### Step 1: Semantic Cache Check
-```
-Embed query → Vector search semanticCache table (threshold ≥ 0.95) → If hit, return cached response
-```
+### Step 2: Retrieval (`retrieveChunks`)
+Vector search filters by `courseId` only. When the top similarity is weak
+(`< multiQueryThreshold`, default 0.55), the query is expanded into 3 phrasings
+and results are merged by Reciprocal Rank Fusion. Candidates are re-ranked by
+Haiku and trimmed to `rerankedTopK` (5). Returns `{ chunks, confidenceScore,
+confidenceLevel, queryEmbedding }`. Defaults live in `RAG_CONFIG`
+(`topK 8`, `similarityThreshold 0.4`).
 
-### Step 2: Vector Search
-```typescript
-// In a Convex action:
-const results = await ctx.vectorSearch("chunks", "by_embedding", {
-  vector: queryEmbedding,
-  limit: 10,
-  filter: (q) => q.eq("courseId", courseId),
-});
-```
+### Step 3: Prompt assembly
+`buildSystemPrompt(chunks, confidenceLevel, settings.systemPrompt, {...})` numbers
+the passages `[1] [2] ...` for inline citation. See `docs/PROMPTS.md`.
 
-### Step 3: Re-ranking
-After initial retrieval of top 10, re-rank to top 5 using Claude itself:
+### Step 4: Generate → verify → repair → emit
 ```
-Given this student question: "{question}"
-Rank these passages from most to least relevant. Return only the indices in order.
-Passages:
-[1] {chunk_1}
-[2] {chunk_2}
-...
+gen = withModelFallback("answer", settings.answerModel, m =>
+  generateText({ model: anthropic(m), system, messages, ...samplingParams(m), maxOutputTokens }))
 ```
-This is free (uses the same API call budget) and significantly improves precision.
+Then, when `settings.verifyCitations !== false` (Phase 2):
+1. `extractCitations(text)`: every `[n]` and the sentence it sits in.
+2. `verifyCitations(citations, chunks, utilityModel)`: out-of-range `[n]` is
+   unsupported for free; in-range claims are faithfulness-judged by Haiku.
+3. If any unsupported, `repairAnswer(...)` regenerates once with the offending
+   claims, then re-verifies; residual unsupported citations are flagged.
+The verified text + `data-sources` (each with `index`/`verified`) +
+`data-verified` ({verified, unsupported}) + `data-followups` are emitted, and the
+message is persisted via `api.messages.send`. The answer is cached only if
+`citationVerified`.
 
-### Step 4: Multi-Query Expansion (for ambiguous queries)
-If top similarity score < 0.75, generate 3 query variations:
-```
-Generate 3 alternative phrasings of this student question: "{question}"
-```
-Run vector search for each, merge results by RRF (Reciprocal Rank Fusion):
-```
-RRF_score(doc) = Σ 1/(60 + rank_in_list_i)
-```
-
-### Step 5: Prompt Assembly
-See `docs/PROMPTS.md` for full templates.
-
-### Step 6: Stream Response
-```typescript
-// app/api/chat/route.ts
-import { streamText } from 'ai';
-import { anthropic } from '@ai-sdk/anthropic';
-
-export const runtime = 'edge';
-export const maxDuration = 60;
-
-export async function POST(req: Request) {
-  const { messages, courseId, conversationId } = await req.json();
-  
-  // 1. Get the last user message
-  const userMessage = messages[messages.length - 1].content;
-  
-  // 2. Run RAG retrieval (call Convex action)
-  const { chunks, confidenceScore } = await retrieveChunks(userMessage, courseId);
-  
-  // 3. Stream response
-  const result = streamText({
-    model: anthropic('claude-sonnet-4-5-20250414'),
-    system: buildSystemPrompt(chunks, confidenceScore),
-    messages,
-    temperature: 0,
-    maxTokens: 1000,
-    onFinish: async ({ text, usage }) => {
-      // 4. Save to Convex (persistence)
-      await saveMessage({
-        conversationId,
-        content: text,
-        role: 'assistant',
-        sources: chunks.map(formatSource),
-        metadata: {
-          model: 'claude-sonnet-4-5-20250414',
-          promptVersion: 'v1.0',
-          inputTokens: usage.promptTokens,
-          outputTokens: usage.completionTokens,
-          latencyMs: Date.now() - startTime,
-          wasAnswered: !text.includes("couldn't find this"),
-          confidenceScore,
-        },
-      });
-    },
-  });
-  
-  return result.toDataStreamResponse();
-}
-```
+### Model fallback (`lib/rag/model-fallback.ts`)
+`withModelFallback(role, requested, fn)` walks a per-role chain on a
+not-found error. `isModelNotFound` checks both the error text and
+`statusCode === 404` (an `AI_APICallError` puts the 404 on `.statusCode`, not the
+message). `MODELS.answer = "claude-sonnet-5"`, `MODELS.utility =
+"claude-haiku-4-5-20251001"`.
 
 ## 3. Confidence Scoring
 
-| Level | Threshold | Behavior |
-|-------|-----------|----------|
-| HIGH | avgSimilarity > 0.80 | Return answer with citations |
-| MEDIUM | 0.65–0.80 | Return answer + "Please verify with your instructor" |
-| LOW | < 0.65 | Fallback: "I couldn't find this in course materials" |
-
-The `wasAnswered` boolean is determined by checking if the LLM response contains the fallback phrase.
+`CONFIDENCE_THRESHOLDS`: high `>= 0.80`, medium `>= 0.60`, low otherwise. The
+confidence note in the system prompt nudges the model to hedge (medium) or use the
+fallback phrase (low). `wasAnswered` is `!text.includes(FALLBACK_PHRASE)`.
 
 ## 4. Semantic Caching
 
-- Cache key: query embedding in `semanticCache` table
-- Cache hit threshold: cosine similarity ≥ 0.95
-- TTL: 48 hours by default
-- **Invalidation**: When ANY document in a course is updated/deleted, delete ALL cache entries for that course
-- Expected hit rate: 20-30% (many students ask similar questions)
+- Keyed by query embedding in `semanticCache`; hit on a high-similarity match.
+- **Only citation-verified answers are stored** (never an ungrounded answer).
+- TTL via `expiresAt`; invalidated when a course's documents change.
 
 ## 5. Conversation Memory
 
-For multi-turn conversations, include last 6 messages as context in the system prompt.
-Use the AI SDK's built-in message history — the `messages` array from `useChat` handles this automatically.
+Multi-turn: the last several messages are sent as context. History-aware
+retrieval reformulates a follow-up ("what about the next one?") into a standalone
+question (`QUERY_REFORMULATION_PROMPT`) before vector search.
 
-For history-aware retrieval (when student says "what about the next one?"):
-- Send chat history to Claude with prompt: "Rewrite this as a standalone question: {last_message}"
-- Use the standalone question for vector search
+## 6. Work Review Path (Phase 5)
+
+When a submission is attached:
+1. Client uploads the file (Convex storage) and calls `studentWork.create`, which
+   schedules `parseStudentWork` (reuses `extractText` / vision) to fill
+   `extractedText`; the client waits until `status:"ready"`.
+2. The chat route's review branch reads the submission + the chosen rubric's
+   chunks **in full** (`getRubricChunks`) plus a corpus retrieval, numbers them
+   rubric-first, and builds `buildReviewPrompt` (per-criterion strength / gap /
+   suggestion, grounded only in the numbered material, no rewriting).
+3. The **same** verify → repair → emit → persist path runs; the critique is a
+   normal assistant message tagged with `metadata.workReviewContext`, and
+   `studentWork` is set to `reviewed`.
+
+## 7. Per-Student Weak Spots (Phase 4, side effect)
+
+After a fresh answer, the fire-and-forget `clustering.assignToCluster` call (when
+`settings.trackStudentProfiles !== false`) also records the student's topic
+encounter into `studentProfiles` and tags the message with its `clusterId`, so a
+later downvote attributes to the exact topic. Cache hits do not cluster.

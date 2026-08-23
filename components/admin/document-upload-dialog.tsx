@@ -33,12 +33,16 @@ const ACCEPTED_TYPES = [
   "text/markdown",
 ];
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
-const CATEGORIES = ["syllabus", "lab", "homework", "policy", "other"] as const;
 
 interface DocumentUploadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   courseId: Id<"courses">;
+  // The course's real category names (defaults + custom), as shown in the
+  // documents table and its filter pills. Categories are matched by exact
+  // string, so the upload dialog must offer the same set — a hardcoded
+  // enum here silently files uploads under categories no filter shows.
+  categories: string[];
 }
 
 function formatFileSize(bytes: number): string {
@@ -51,6 +55,7 @@ export function DocumentUploadDialog({
   open,
   onOpenChange,
   courseId,
+  categories,
 }: DocumentUploadDialogProps) {
   const { user } = useUser();
   const generateUploadUrl = useMutation(api.documents.generateUploadUrl);
@@ -123,6 +128,7 @@ export function DocumentUploadDialog({
         fileName: file.name,
         fileType: file.type || "text/plain",
         category: category || undefined,
+        fileSizeBytes: file.size,
         courseId,
         uploadedBy: user?.id ?? "unknown",
       });
@@ -235,9 +241,9 @@ export function DocumentUploadDialog({
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent>
-                {CATEGORIES.map((cat) => (
+                {categories.map((cat) => (
                   <SelectItem key={cat} value={cat}>
-                    {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                    {cat}
                   </SelectItem>
                 ))}
               </SelectContent>

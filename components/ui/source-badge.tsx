@@ -1,0 +1,77 @@
+"use client";
+
+import { FileText } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { cleanDocumentTitle } from "@/lib/display-hygiene";
+
+export interface SourceBadgeData {
+  documentId: string;
+  documentTitle: string;
+  page?: number;
+  snippet?: string;
+  driveWebViewLink?: string;
+  driveFileId?: string;
+  mimeType?: string;
+  storageUrl?: string;
+  // Citation verifier (Phase 2): 1-based number matching the inline [n]
+  // marker, and whether the citation's claim was supported by the source.
+  index?: number;
+  verified?: boolean;
+  // Multimodal ingestion (Phase 3): "diagram" for image-derived chunks.
+  mediaType?: string;
+}
+
+interface SourceBadgeProps extends SourceBadgeData {
+  active?: boolean;
+  onClick?: () => void;
+  /** Number of citations of this document — renders a ×N badge when > 1. */
+  count?: number;
+}
+
+export function SourceBadge({
+  documentTitle,
+  page,
+  index,
+  active,
+  onClick,
+  count,
+}: SourceBadgeProps) {
+  // Citation verification is intentionally NOT surfaced to students: every
+  // citation looks identical regardless of its `verified` state. The flag is
+  // still carried on SourceBadgeData (it gates server-side caching and feeds
+  // the admin dashboard) — it just never renders here.
+  const interactive = typeof onClick === "function";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!interactive}
+      aria-disabled={!interactive}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold transition-all",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1",
+        active
+          ? "border-primary/60 bg-primary/20 text-primary"
+          : "border-primary/25 bg-primary/10 text-primary",
+        interactive
+          ? "cursor-pointer hover:border-primary/50 hover:bg-primary/20"
+          : "cursor-default"
+      )}
+    >
+      {index !== undefined ? (
+        <span className="font-semibold">[{index}]</span>
+      ) : (
+        <FileText size={11} />
+      )}
+      <span className="max-w-[200px] truncate">
+        {cleanDocumentTitle(documentTitle)}
+      </span>
+      {count !== undefined && count > 1 && (
+        <span className="rounded-full bg-primary/20 px-1 text-[10px] font-semibold">
+          ×{count}
+        </span>
+      )}
+      {page !== undefined && <span className="opacity-60">p.{page}</span>}
+    </button>
+  );
+}

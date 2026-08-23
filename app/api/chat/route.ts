@@ -49,6 +49,7 @@ import {
   DEFAULT_REVIEW_MAX_OUTPUT_TOKENS,
   DEFAULT_MONTHLY_BUDGET_USD,
 } from "@/lib/constants";
+import { samplingParams } from "@/lib/model-caps";
 import { looksProfane } from "@/lib/profanity";
 import { getServerEnv } from "@/lib/env";
 import { deriveInstantTitle } from "@/lib/utils";
@@ -56,7 +57,6 @@ import {
   withModelFallback,
   resolveFallbackChain,
   isModelNotFound,
-  samplingParamsFor,
 } from "@/lib/rag/model-fallback";
 import type { Id } from "@/convex/_generated/dataModel";
 import * as Sentry from "@sentry/nextjs";
@@ -119,7 +119,7 @@ async function reformulateQuery(
           "{chat_history}",
           chatHistory
         ).replace("{last_message}", lastMessage),
-        ...samplingParamsFor(modelId),
+        ...samplingParams(modelId),
         maxOutputTokens: 200,
       })
     );
@@ -383,7 +383,7 @@ export async function POST(req: Request) {
           prompt:
             lastUserText.trim() ||
             `Please review my ${workTypeLabel} against the rubric.`,
-          ...samplingParamsFor(modelId),
+          ...samplingParams(modelId),
           maxOutputTokens: reviewMaxOut,
           experimental_telemetry: {
             isEnabled: true,
@@ -598,9 +598,8 @@ export async function POST(req: Request) {
     onError: (error) => {
       Sentry.captureException(error);
       console.error("[/api/chat] stream error:", error);
-      return error instanceof Error
-        ? error.message
-        : "An unexpected error occurred";
+      // This string is rendered to the student — never leak internals.
+      return "Eggbert hit a snag while answering. Please try asking again.";
     },
     execute: async ({ writer }) => {
       writeStatus(writer, "searching");
@@ -852,7 +851,7 @@ export async function POST(req: Request) {
               model: anthropic(modelId),
               system,
               messages: modelMessages,
-              ...samplingParamsFor(modelId),
+              ...samplingParams(modelId),
               maxOutputTokens: maxOut,
               experimental_telemetry: telemetry,
             });
@@ -893,7 +892,7 @@ export async function POST(req: Request) {
             model: anthropic(modelId),
             system,
             messages: modelMessages,
-            ...samplingParamsFor(modelId),
+            ...samplingParams(modelId),
             maxOutputTokens: maxOut,
             experimental_telemetry: telemetry,
           })
@@ -1078,7 +1077,7 @@ export async function POST(req: Request) {
             generateText({
               model: anthropic(modelId),
               prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
-              ...samplingParamsFor(modelId),
+              ...samplingParams(modelId),
               maxOutputTokens: 30,
             })
           )
@@ -1122,12 +1121,17 @@ export async function POST(req: Request) {
 
   } catch (error) {
     Sentry.captureException(error);
-    const message =
-      error instanceof Error ? error.message : "An unexpected error occurred";
     console.error("[/api/chat] error:", error);
-    return new Response(JSON.stringify({ error: message }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    // The body's error string is rendered verbatim in the student's error
+    // banner — keep it friendly and free of internals.
+    return new Response(
+      JSON.stringify({
+        error: "Eggbert hit a snag while answering. Please try asking again.",
+      }),
+      {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      }
+    );
   }
 }

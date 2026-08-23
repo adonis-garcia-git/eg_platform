@@ -63,10 +63,12 @@ lib/
 │   ├── chunker.ts       # Document splitting with RecursiveCharacterTextSplitter
 │   ├── embeddings.ts    # Qwen3 via OpenRouter
 │   ├── retriever.ts     # Vector search + re-ranking
-│   ├── model-fallback.ts # Per-role model fallback chains + sampling params
+│   ├── model-fallback.ts # Per-role model fallback chains
 │   ├── sanitize.ts      # Deterministic answer-style sanitizer (streaming-safe)
 │   └── prompt.ts        # System prompt templates
 ├── drive-sync/          # Drive delta engine + client interface (+ mock)
+├── model-caps.ts        # Per-model sampling-params support (samplingParams)
+├── chat-errors.ts       # Student-facing chat error copy (client banner)
 ├── utils.ts
 └── constants.ts
 components/
@@ -112,7 +114,8 @@ npm test                 # Vitest unit tests (chat markdown/XSS, chat errors, mo
 - Every chunk stores `courseId` for future multi-course support
 - Every message stores `metadata` (model, promptVersion, tokens, latency)
 - Vector search happens in Convex actions (not queries/mutations)
-- Temperature 0 for RAG responses, but only on models that accept it. Claude 5-family models (Sonnet 5, Opus 4.7/4.8, Fable 5) reject `temperature` with a 400 ("deprecated for this model"), so every `generateText`/`streamText` call spreads the sampling-params helper instead of a hardcoded `temperature: 0` — it omits the param for those models and keeps `temperature: 0` for older ones (Haiku 4.5, Sonnet 4.6)
+- Temperature 0 for all RAG responses on models that still accept it - newer Anthropic models (Sonnet 5, Opus 4.7+, Opus 5, Fable) reject sampling params with a 400, so generateText/streamText calls must spread `samplingParams(modelId)` from `lib/model-caps.ts` instead of hardcoding `temperature`
+- `/api/chat` error bodies are student-facing: always `{ error: "<friendly copy>" }` - the client renders that string verbatim in the chat error banner (`lib/chat-errors.ts`); never leak internal error messages into it
 - Assistant messages render via Streamdown (`components/chat/chat-markdown.tsx`): GFM + KaTeX math + shiki highlighting + mermaid diagrams, sanitized by default (rehype-sanitize + rehype-harden); typography rhythm comes from the `.answer-md` block in `app/globals.css`
 - Answer style is enforced twice: the voice/format contract in `lib/rag/prompt.ts` steers the model, and the deterministic sanitizer in `lib/rag/sanitize.ts` guarantees the hard bans on every path (streaming, buffered, cached, review, pre-warm). Its streaming form is chunk-independent - never emit answer text around it.
 - When changing answer style or prompts, bump `PROMPT_VERSION` in `lib/constants.ts`: semanticCache entries are stamped with it and a mismatch reads as a miss, so old-style cached answers retire organically without a cache wipe.

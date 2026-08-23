@@ -17,6 +17,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { deriveInstantTitle } from "@/lib/utils";
 import { messagesSignature } from "@/lib/chat/history-sync";
 import { shouldSendReview } from "@/lib/chat/review-dispatch";
+import { friendlyChatError, GENERIC_CHAT_ERROR } from "@/lib/chat-errors";
 
 export function ChatInterface() {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -100,12 +101,10 @@ export function ChatInterface() {
   const { messages, setMessages, sendMessage, status } = useChat({
     id: conversationId ?? draftChatId,
     onError: (error) => {
-      // Handle rate limit errors
-      if (error.message?.includes("429") || error.message?.includes("daily question limit")) {
-        setRateLimitMessage(
-          "You've reached the daily question limit (50 questions per day). Please try again tomorrow!"
-        );
-      }
+      // Every failure gets a visible banner. HTTP errors carry the server's
+      // own copy (rate limits, budget cap) in a JSON body; anything
+      // unparseable falls back to a generic student-readable message.
+      setRateLimitMessage(friendlyChatError(error.message));
       // If we never got a response, drop the pending bubble.
       setPendingUserText(null);
     },
@@ -156,6 +155,15 @@ export function ChatInterface() {
       status !== "streaming";
 
     if (messages.length === 0 || behindConvex) {
+      // Nothing on either side: skip the rebuild. Calling setMessages([])
+      // here creates a fresh array identity on every pass, which re-triggers
+      // this effect and loops until React aborts with "Maximum update depth
+      // exceeded" (reachable when the first message of a conversation errors
+      // before anything is persisted).
+      if (convex.length === 0 && messages.length === 0) {
+        if (!historyLoaded) setHistoryLoaded(true);
+        return;
+      }
       // Full rebuild
       const lastIdx = convex.length - 1;
       const uiMessages: UIMessage[] = convex.map((msg, idx) => {
@@ -503,6 +511,9 @@ export function ChatInterface() {
       } catch (err) {
         console.error("[chat] send failed:", err);
         setPendingUserText(null);
+        // Surface a friendly banner even when the failure happens before the
+        // stream opens (e.g. conversation-create failed).
+        setRateLimitMessage(GENERIC_CHAT_ERROR);
       } finally {
         // sendMessage resolves only after the stream fully settles, so the
         // guard covers the entire in-flight window.
@@ -691,7 +702,10 @@ export function ChatInterface() {
           </div>
         )}
         {rateLimitMessage && (
-          <div className="mx-4 mt-2 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div
+            role="alert"
+            className="mx-4 mt-2 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          >
             {rateLimitMessage}
           </div>
         )}

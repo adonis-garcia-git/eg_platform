@@ -30,23 +30,8 @@ export const MODEL_FALLBACKS: Record<string, string[]> = {
   ],
 };
 
-/**
- * Claude 5-family models (Sonnet 5, Opus 4.7/4.8, Fable 5 / Mythos 5) removed
- * the sampling parameters: passing `temperature` (or top_p/top_k) returns a
- * 400 "temperature is deprecated for this model". Older models (Haiku 4.5,
- * Sonnet 4.6, and earlier) still accept them. Returns the sampling params to
- * spread into a `generateText`/`streamText` call for a given model id —
- * `{ temperature: 0 }` for models that accept it, `{}` for those that reject
- * it. Keyed on the resolved model id (not the role) so it stays correct if a
- * course pins a Claude-5 model to any role.
- */
-export function samplingParamsFor(modelId: string): { temperature?: number } {
-  const rejectsSampling =
-    /claude-sonnet-5/.test(modelId) ||
-    /claude-opus-4-(7|8)/.test(modelId) ||
-    /claude-(fable|mythos)-5/.test(modelId);
-  return rejectsSampling ? {} : { temperature: 0 };
-}
+// Sampling-params support is model-generation-dependent; the single source
+// of truth is `samplingParams(modelId)` in lib/model-caps.ts.
 
 export function isModelNotFound(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;

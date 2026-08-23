@@ -7,7 +7,8 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { retrieveChunks } from "@/lib/rag/retriever";
 import { buildSystemPrompt } from "@/lib/rag/prompt";
-import { withModelFallback, samplingParamsFor } from "@/lib/rag/model-fallback";
+import { withModelFallback } from "@/lib/rag/model-fallback";
+import { samplingParams } from "@/lib/model-caps";
 import {
   MODELS,
   FALLBACK_PHRASE,
@@ -138,7 +139,7 @@ export async function POST(req: Request) {
             model: anthropic(modelId),
             system,
             messages: [{ role: "user", content: golden.question }],
-            ...samplingParamsFor(modelId),
+            ...samplingParams(modelId),
             maxOutputTokens: settings.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
           })
         );

@@ -1,10 +1,8 @@
 "use client";
 
 import { Bot, User } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { ChatMarkdown } from "@/components/chat/chat-markdown";
 import { FeedbackButtons } from "@/components/chat/feedback-buttons";
 import { useChatContext } from "@/components/chat/chat-provider";
 import type { UIMessage } from "ai";
@@ -47,7 +45,7 @@ export function ChatMessage({ message, onSuggestionClick }: ChatMessageProps) {
   if (message.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="flex items-start gap-3 max-w-[70%]">
+        <div className="flex min-w-0 items-start gap-3 max-w-[70%]">
           <div className="rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-primary-foreground">
             <p className="text-sm whitespace-pre-wrap">{content}</p>
           </div>
@@ -59,30 +57,24 @@ export function ChatMessage({ message, onSuggestionClick }: ChatMessageProps) {
     );
   }
 
-  // Check if this message has a valid Convex ID (persisted, not streaming)
+  // Check if this message has a valid Convex ID (persisted, not streaming).
+  // Streaming ids from the AI SDK don't match Convex's 32-char lowercase
+  // format; passing one to a Convex query throws and trips the error boundary.
   const isPersistedMessage =
-    conversationId && message.id && !message.id.startsWith("msg-");
+    conversationId && message.id && /^[a-z0-9]{32}$/.test(message.id);
 
   const { cleanedContent, suggestions } = parseSuggestions(content);
 
   return (
-    <div className="flex items-start gap-3 max-w-[80%]">
+    <div className="flex min-w-0 items-start gap-3 max-w-[80%]">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
         <Bot className="h-4 w-4" />
       </div>
-      <div className="flex flex-col gap-1">
-        <div className="rounded-2xl rounded-tl-sm bg-secondary px-4 py-3">
-          <div
-            className={cn(
-              "prose prose-sm dark:prose-invert max-w-none",
-              "[&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5",
-              "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs"
-            )}
-          >
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {cleanedContent}
-            </ReactMarkdown>
-          </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="min-w-0 rounded-2xl rounded-tl-sm bg-secondary px-4 py-3">
+          <ChatMarkdown className="[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:text-xs">
+            {cleanedContent}
+          </ChatMarkdown>
         </div>
         {suggestions.length > 0 && onSuggestionClick && (
           <div className="flex flex-wrap gap-2 pt-1">

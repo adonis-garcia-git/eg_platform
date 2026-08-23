@@ -75,7 +75,7 @@ the passages `[1] [2] ...` for inline citation. See `docs/PROMPTS.md`.
 ### Step 4: Generate → verify → repair → emit
 ```
 gen = withModelFallback("answer", settings.answerModel, m =>
-  generateText({ model: anthropic(m), system, messages, temperature: 0, maxOutputTokens }))
+  generateText({ model: anthropic(m), system, messages, ...samplingParams(m), maxOutputTokens }))
 ```
 Then, when `settings.verifyCitations !== false` (Phase 2):
 1. `extractCitations(text)`: every `[n]` and the sentence it sits in.

@@ -70,7 +70,9 @@ Only for messages that received feedback (many won't)
 
 ## Email Digest (via Convex Cron + Resend)
 
-### Daily Digest (8am)
+Recipients: users with `role: "admin"` only (`convex/emailHelpers.ts` queries the `by_role` index for `"admin"`; users with `role: "superadmin"` do NOT receive digests).
+
+### Daily Digest (1:00 PM UTC)
 - Subject: "[EG Platform] Daily Summary — {date}"
 - Content:
   - Queries yesterday: X (↑/↓ Y% from prior day)
@@ -78,7 +80,7 @@ Only for messages that received feedback (many won't)
   - Top 3 unanswered questions by frequency
   - Any trending topics flagged
 
-### Weekly Digest (Monday 8am)
+### Weekly Digest (Monday 1:00 PM UTC)
 - Subject: "[EG Platform] Weekly Report — Week of {date}"
 - Content:
   - Total queries this week

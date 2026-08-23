@@ -95,10 +95,10 @@ npm run typecheck        # TypeScript strict check
 
 | Layer | Technology |
 |---|---|
-| Framework | Next.js 16 (App Router, TypeScript, Tailwind CSS) |
+| Framework | Next.js 15 (App Router, TypeScript, Tailwind CSS) |
 | Backend/DB | Convex (real-time database, serverless functions, vector search) |
 | Auth | Clerk (student vs admin roles) |
-| LLM | Claude Sonnet 4.6 via Anthropic API |
+| LLM | Claude Sonnet 4.5 (`claude-sonnet-4-5-20250414`) via Anthropic API |
 | Streaming | Vercel AI SDK |
 | Embeddings | Qwen3-Embedding-8B via OpenRouter (1536 dimensions) |
 | UI | shadcn/ui + Radix UI |

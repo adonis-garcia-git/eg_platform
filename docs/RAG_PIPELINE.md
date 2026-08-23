@@ -131,7 +131,7 @@ export async function POST(req: Request) {
         role: 'assistant',
         sources: chunks.map(formatSource),
         metadata: {
-          model: 'claude-sonnet-4-5',
+          model: 'claude-sonnet-4-5-20250414',
           promptVersion: 'v1.0',
           inputTokens: usage.promptTokens,
           outputTokens: usage.completionTokens,

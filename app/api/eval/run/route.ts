@@ -8,7 +8,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { retrieveChunks } from "@/lib/rag/retriever";
 import { buildSystemPrompt } from "@/lib/rag/prompt";
 import { withModelFallback } from "@/lib/rag/model-fallback";
-import { samplingParams } from "@/lib/model-caps";
+import { samplingParams, reasoningParams } from "@/lib/model-caps";
 import {
   MODELS,
   FALLBACK_PHRASE,
@@ -140,6 +140,7 @@ export async function POST(req: Request) {
             system,
             messages: [{ role: "user", content: golden.question }],
             ...samplingParams(modelId),
+            ...reasoningParams(modelId),
             maxOutputTokens: settings.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
           })
         );

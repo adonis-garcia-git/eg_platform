@@ -146,3 +146,29 @@ export const cleanDocumentTitles = internalMutation({
     return { scanned, cleaned };
   },
 });
+
+/**
+ * One-shot cleanup. Deletes semanticCache entries whose responseText is
+ * empty. These were written before storeCache refused empty answers (an
+ * adaptive-reasoning answer could consume the whole token budget and
+ * produce no text, which was then cached as "verified"). Replaying such an
+ * entry rendered a permanently blank answer bubble for every similar
+ * question. Safe to re-run; non-empty entries are untouched.
+ *
+ * Run with:
+ *   npx convex run migrations:dropEmptyCacheEntries
+ */
+export const dropEmptyCacheEntries = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const entries = await ctx.db.query("semanticCache").collect();
+    let dropped = 0;
+    for (const entry of entries) {
+      if (!entry.responseText.trim()) {
+        await ctx.db.delete(entry._id);
+        dropped++;
+      }
+    }
+    return { scanned: entries.length, dropped };
+  },
+});

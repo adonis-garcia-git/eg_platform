@@ -17,3 +17,22 @@ export function supportsTemperature(modelId: string): boolean {
 export function samplingParams(modelId: string): { temperature?: number } {
   return supportsTemperature(modelId) ? { temperature: 0 } : {};
 }
+
+// The same model generation that dropped sampling params reasons adaptively
+// by DEFAULT: the model may spend the entire maxOutputTokens budget on a
+// thinking block and emit zero answer text (observed live: a 600-token cap
+// fully consumed by reasoning persisted an empty "verified" answer). This
+// pipeline's latency and brevity contracts predate adaptive reasoning and
+// its trust mechanism is citation verification, not thinking, so the answer
+// path disables it explicitly. Older models reject the `thinking` param, so
+// it is only sent where adaptive reasoning is the default.
+type ThinkingProviderOptions = {
+  providerOptions?: { anthropic: { thinking: { type: "disabled" } } };
+};
+
+/** Spread into a generateText/streamText call: `...reasoningParams(modelId)`. */
+export function reasoningParams(modelId: string): ThinkingProviderOptions {
+  return NO_SAMPLING_PARAMS.test(modelId)
+    ? { providerOptions: { anthropic: { thinking: { type: "disabled" } } } }
+    : {};
+}

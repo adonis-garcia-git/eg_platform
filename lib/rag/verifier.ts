@@ -1,7 +1,7 @@
 import { generateText } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { withModelFallback } from "@/lib/rag/model-fallback";
-import { samplingParams } from "@/lib/model-caps";
+import { samplingParams, reasoningParams } from "@/lib/model-caps";
 import { REPAIR_INSTRUCTION } from "@/lib/rag/prompt";
 
 export type Verdict = "supported" | "partial" | "unsupported";
@@ -95,6 +95,7 @@ async function judgeOne(
       generateText({
         model: anthropic(modelId),
         ...samplingParams(modelId),
+        ...reasoningParams(modelId),
         maxOutputTokens: 6,
         prompt: `Does the PASSAGE support the CLAIM?
 
@@ -209,6 +210,7 @@ export async function verifyCitationsBatch(
       generateText({
         model: anthropic(modelId),
         ...samplingParams(modelId),
+        ...reasoningParams(modelId),
         maxOutputTokens: 40 + inRange.length * 20,
         prompt: `Below are numbered PASSAGES from course documents and a list of CLAIMS. Each claim cites one passage by its number. Judge whether the cited passage supports each claim.
 
@@ -291,6 +293,7 @@ export async function repairAnswer(
         { role: "user", content: instruction },
       ],
       ...samplingParams(modelId),
+      ...reasoningParams(modelId),
       maxOutputTokens,
     })
   );

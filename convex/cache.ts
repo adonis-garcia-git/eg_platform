@@ -92,6 +92,10 @@ export const storeCache = mutation({
     promptVersion: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Never store an empty answer — replaying it would render a blank
+    // bubble for every similar question until the entry expires.
+    if (!args.responseText.trim()) return;
+
     // Refresh-on-expiry: a re-generated answer for the same (normalized)
     // question replaces the old entry instead of accumulating duplicates.
     const normalized = normalizeQuery(args.queryText);

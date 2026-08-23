@@ -49,7 +49,7 @@ import {
   DEFAULT_REVIEW_MAX_OUTPUT_TOKENS,
   DEFAULT_MONTHLY_BUDGET_USD,
 } from "@/lib/constants";
-import { samplingParams } from "@/lib/model-caps";
+import { samplingParams, reasoningParams } from "@/lib/model-caps";
 import { looksProfane } from "@/lib/profanity";
 import { getServerEnv } from "@/lib/env";
 import { deriveInstantTitle } from "@/lib/utils";
@@ -120,6 +120,7 @@ async function reformulateQuery(
           chatHistory
         ).replace("{last_message}", lastMessage),
         ...samplingParams(modelId),
+        ...reasoningParams(modelId),
         maxOutputTokens: 200,
       })
     );
@@ -384,6 +385,7 @@ export async function POST(req: Request) {
             lastUserText.trim() ||
             `Please review my ${workTypeLabel} against the rubric.`,
           ...samplingParams(modelId),
+          ...reasoningParams(modelId),
           maxOutputTokens: reviewMaxOut,
           experimental_telemetry: {
             isEnabled: true,
@@ -644,13 +646,14 @@ export async function POST(req: Request) {
       );
 
       // ── Semantic cache hit: emit the stored verified answer (~1s) ──
+      // An entry that sanitizes to nothing (defensive; storeCache refuses
+      // empties) is treated as a miss so generation runs instead of
+      // replaying a blank bubble.
       const cached = await cachePromise;
-      if (cached) {
-        // Cached entries are stored sanitized; re-running is cheap insurance
-        // (idempotent) for anything written before the sanitizer existed.
-        const cachedClean = sanitizeAnswerText(
-          stripFollowUpSuggestions(cached.responseText)
-        );
+      const cachedClean = cached
+        ? sanitizeAnswerText(stripFollowUpSuggestions(cached.responseText))
+        : "";
+      if (cached && cachedClean.trim()) {
         const cachedFollowUps = parseFollowUpSuggestions(
           cached.responseText
         ).map(sanitizeInline);
@@ -852,6 +855,7 @@ export async function POST(req: Request) {
               system,
               messages: modelMessages,
               ...samplingParams(modelId),
+              ...reasoningParams(modelId),
               maxOutputTokens: maxOut,
               experimental_telemetry: telemetry,
             });
@@ -893,6 +897,7 @@ export async function POST(req: Request) {
             system,
             messages: modelMessages,
             ...samplingParams(modelId),
+            ...reasoningParams(modelId),
             maxOutputTokens: maxOut,
             experimental_telemetry: telemetry,
           })
@@ -903,6 +908,15 @@ export async function POST(req: Request) {
       }
 
       let cleanedText = sanitizeAnswerText(stripFollowUpSuggestions(fullText));
+
+      // An empty answer must never be persisted as a normal (vacuously
+      // "verified") message — surface the retry banner instead. Nothing has
+      // streamed when this fires, so the client shows the error cleanly.
+      if (!cleanedText.trim()) {
+        throw new Error(
+          `Answer model produced no text (outputTokens: ${outputTokens})`
+        );
+      }
 
       // ── Citation verification: one batched utility-model call (falls
       // back internally to per-claim). Streaming path never rewrites what
@@ -1078,6 +1092,7 @@ export async function POST(req: Request) {
               model: anthropic(modelId),
               prompt: `Generate a concise title (3-8 words) for a conversation that starts with this question: "${lastUserText}"\n\nTitle:`,
               ...samplingParams(modelId),
+              ...reasoningParams(modelId),
               maxOutputTokens: 30,
             })
           )

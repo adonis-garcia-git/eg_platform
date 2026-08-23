@@ -1,5 +1,34 @@
 # Deployment & Handoff
 
+## ⚠️ Pre-production checklist
+
+Items below MUST be flipped from their development values before the platform
+is exposed to real students or staff.
+
+- [ ] **Set the director email back to the real account.**
+  File: `lib/access.ts` → `DIRECTOR_EMAIL`.
+  Currently: `arg9555@nyu.edu` (developer account, used for local testing).
+  Production value: `ijp232@nyu.edu` (Director of General Engineering,
+  NYU Tandon).
+  This constant gates the in-app role-management UI (`/admin/users`) and
+  the `users.setRole` Convex action. Anyone whose email matches it is the
+  one and only account allowed to promote or demote admins. Forgetting
+  this step is a privilege-escalation bug — verify in the diff.
+
+  After flipping the value, in production Convex:
+  1. Run `npx convex run users:upsertFromClerk` for the director once she
+     has signed in (or wait for the Clerk webhook to fire). The upsert
+     auto-coerces her role to `superadmin` because of the email match.
+  2. Confirm by visiting `/admin/users` while signed in as the director —
+     the row dropdowns appear; while signed in as anyone else, they don't.
+
+- [ ] **Wire the Clerk → Convex webhook** (so user role syncs and director
+  auto-promotion happen automatically on first login). See `app/api/webhooks/clerk/route.ts`.
+- [ ] **Switch Clerk to a production instance** (dev keys log a warning in
+  the browser console).
+- [ ] **Confirm `CLERK_JWT_ISSUER_DOMAIN` and `CLERK_SECRET_KEY` are set on
+  the production Convex deployment** (`npx convex env list --prod`).
+
 ## Environment Variables
 
 ```env

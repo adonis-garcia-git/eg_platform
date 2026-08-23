@@ -12,6 +12,15 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AXIS_TICK,
+  AXIS_LINE,
+  GRID_STROKE,
+  CHART_ANSWERED,
+  CHART_UNANSWERED,
+  ChartTooltipFrame,
+  ChartTooltipRow,
+} from "@/components/admin/chart-theme";
 
 interface QueryVolumeChartProps {
   data: Array<{ date: string; answered: number; unanswered: number }> | undefined;
@@ -29,21 +38,19 @@ function CustomTooltip({
   if (!active || !payload || !label) return null;
 
   return (
-    <div className="bg-popover text-popover-foreground rounded-md border px-3 py-2 text-sm shadow-md">
+    <ChartTooltipFrame>
       <p className="mb-1 font-medium">
         {format(parseISO(label), "MMM d, yyyy")}
       </p>
       {payload.map((entry) => (
-        <div key={entry.name} className="flex items-center gap-2">
-          <span
-            className="size-2 rounded-full"
-            style={{ backgroundColor: entry.color }}
-          />
-          <span className="capitalize">{entry.name}:</span>
-          <span className="font-medium">{entry.value}</span>
-        </div>
+        <ChartTooltipRow
+          key={entry.name}
+          color={entry.color}
+          label={entry.name}
+          value={entry.value}
+        />
       ))}
-    </div>
+    </ChartTooltipFrame>
   );
 }
 
@@ -61,9 +68,16 @@ export function QueryVolumeChart({ data }: QueryVolumeChartProps) {
     );
   }
 
+  // Trim empty leading days — a range that starts before the course went
+  // live otherwise renders as a long flat run-in.
+  const firstActive = data.findIndex(
+    (d) => d.answered > 0 || d.unanswered > 0
+  );
+  const trimmed = firstActive > 0 ? data.slice(firstActive) : data;
+
   const isEmpty =
-    data.length === 0 ||
-    data.every((d) => d.answered === 0 && d.unanswered === 0);
+    firstActive === -1 ||
+    trimmed.length === 0;
 
   if (isEmpty) {
     return (
@@ -87,32 +101,44 @@ export function QueryVolumeChart({ data }: QueryVolumeChartProps) {
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={300}>
-          <AreaChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <AreaChart data={trimmed}>
+            <CartesianGrid
+              strokeDasharray="3 3"
+              stroke={GRID_STROKE}
+              vertical={false}
+            />
             <XAxis
               dataKey="date"
               tickFormatter={(value: string) =>
                 format(parseISO(value), "MMM d")
               }
-              tick={{ fontSize: 12 }}
+              tick={AXIS_TICK}
+              axisLine={AXIS_LINE}
+              tickLine={false}
             />
-            <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+            <YAxis
+              allowDecimals={false}
+              tick={AXIS_TICK}
+              axisLine={false}
+              tickLine={false}
+              width={32}
+            />
             <Tooltip content={<CustomTooltip />} />
             <Area
               type="monotone"
               dataKey="answered"
               stackId="1"
-              stroke="var(--chart-2)"
-              fill="var(--chart-2)"
-              fillOpacity={0.4}
+              stroke={CHART_ANSWERED}
+              fill={CHART_ANSWERED}
+              fillOpacity={0.45}
             />
             <Area
               type="monotone"
               dataKey="unanswered"
               stackId="1"
-              stroke="var(--chart-4)"
-              fill="var(--chart-4)"
-              fillOpacity={0.4}
+              stroke={CHART_UNANSWERED}
+              fill={CHART_UNANSWERED}
+              fillOpacity={0.45}
             />
           </AreaChart>
         </ResponsiveContainer>

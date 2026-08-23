@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CONFIDENCE_THRESHOLDS } from "@/lib/constants";
+import { humanizeClusterLabel } from "@/lib/display-hygiene";
 
 interface ClusterTableProps {
   clusters: Array<{
@@ -195,7 +196,7 @@ export function ClusterTable({ clusters, onExportCsv }: ClusterTableProps) {
                         )}
                       </TableCell>
                       <TableCell className="font-medium">
-                        {cluster.label}
+                        {humanizeClusterLabel(cluster.label)}
                       </TableCell>
                       <TableCell>{cluster.count}</TableCell>
                       <TableCell>

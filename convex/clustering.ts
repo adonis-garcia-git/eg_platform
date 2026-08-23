@@ -13,6 +13,10 @@ export const assignToCluster = action({
     courseId: v.id("courses"),
     wasAnswered: v.boolean(),
     confidenceScore: v.number(),
+    // Phase 4: present only when per-student tracking is enabled for the
+    // course. Used to attribute this exchange's topic to the student.
+    conversationId: v.optional(v.id("conversations")),
+    assistantMessageId: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     const results = await ctx.vectorSearch("queryClusters", "by_centroid", {
@@ -27,6 +31,8 @@ export const assignToCluster = action({
         queryEmbedding: args.queryEmbedding,
         wasAnswered: args.wasAnswered,
         confidenceScore: args.confidenceScore,
+        conversationId: args.conversationId,
+        assistantMessageId: args.assistantMessageId,
       });
     } else {
       await ctx.runMutation(internal.clusteringHelpers.createCluster, {
@@ -35,6 +41,8 @@ export const assignToCluster = action({
         queryEmbedding: args.queryEmbedding,
         wasAnswered: args.wasAnswered,
         confidenceScore: args.confidenceScore,
+        conversationId: args.conversationId,
+        assistantMessageId: args.assistantMessageId,
       });
     }
   },

@@ -1,6 +1,6 @@
 # EG Course Q&A Platform — NYU Tandon
 
-RAG-powered Q&A platform for NYU Tandon's General Engineering freshman course. Students ask course-related questions and receive LLM-generated answers grounded in official course documents. Admin dashboard for document management and query analytics.
+RAG-powered Q&A platform for NYU Tandon's General Engineering freshman course. Students ask course-related questions and receive LLM-generated answers grounded in official course documents. TA-style work review critiques student submissions against course rubrics. Admin dashboard for document management and query analytics.
 
 ## Tech Stack
 
@@ -19,9 +19,10 @@ RAG-powered Q&A platform for NYU Tandon's General Engineering freshman course. S
 
 ```
 app/
-├── (student)/           # Student-facing routes (no auth required for chat)
+├── (student)/           # Student-facing routes (sign-in required; see auth rules)
 │   ├── layout.tsx
 │   ├── page.tsx         # Landing/new chat
+│   ├── me/              # Student profile / progress
 │   └── chat/[id]/page.tsx
 ├── admin/               # Admin routes (Clerk auth + admin role required)
 │   ├── layout.tsx
@@ -31,34 +32,45 @@ app/
 │   └── settings/page.tsx
 ├── (auth)/sign-in/[[...sign-in]]/page.tsx
 ├── api/chat/route.ts    # Streaming endpoint (Edge runtime)
+├── api/prewarm/route.ts # Secret-guarded semantic-cache pre-warm
+├── api/eval/run/route.ts # Secret-guarded retrieval eval harness
 ├── api/webhooks/clerk/route.ts  # Clerk -> Convex user sync
 └── layout.tsx           # Root layout with providers
 convex/
 ├── schema.ts            # Database schema (see docs/SCHEMA.md)
 ├── documents.ts         # Document CRUD + upload flow
 ├── chunks.ts            # Chunk storage
-├── search.ts            # Vector search action
+├── search.ts            # Vector search actions
+├── chat.ts              # Pre-flight (settings + rate limit + persist in one round trip)
 ├── conversations.ts     # Conversation CRUD
 ├── messages.ts          # Chat messages + conversation history
 ├── feedback.ts          # Thumbs up/down
 ├── analytics.ts         # Query analytics
 ├── clustering.ts        # Query clustering + labeling
-├── cache.ts             # Semantic response cache
-├── rateLimits.ts        # Per-session daily rate limits
+├── cache.ts             # Semantic response cache (promptVersion-stamped)
+├── prewarm.ts           # Cache pre-warm bookkeeping
+├── driveSync.ts         # Continuous Google Drive sync engine (+ driveSyncState.ts, driveSyncDocs.ts)
+├── studentWork.ts       # Work-review submissions (TA-style critique)
+├── corrections.ts       # Admin answer corrections + pinned sources
+├── rateLimits.ts        # Per-session rate limits (daily + burst)
 ├── users.ts             # User records synced from Clerk
 ├── courses.ts           # Course records
+├── migrations.ts        # One-shot data fixes (idempotent)
 ├── email.ts             # Digest emails via Resend
-└── crons.ts             # Scheduled jobs (clustering, digests)
+└── crons.ts             # Scheduled jobs (clustering, digests, pre-warm, drive sync)
 lib/
 ├── rag/                 # RAG pipeline utilities
 │   ├── chunker.ts       # Document splitting with RecursiveCharacterTextSplitter
 │   ├── embeddings.ts    # Qwen3 via OpenRouter
 │   ├── retriever.ts     # Vector search + re-ranking
+│   ├── model-fallback.ts # Per-role model fallback chains + sampling params
+│   ├── sanitize.ts      # Deterministic answer-style sanitizer (streaming-safe)
 │   └── prompt.ts        # System prompt templates
+├── drive-sync/          # Drive delta engine + client interface (+ mock)
 ├── utils.ts
 └── constants.ts
 components/
-├── chat/                # Chat UI components
+├── chat/                # Chat UI components (chat-markdown.tsx is the answer renderer)
 ├── admin/               # Admin dashboard components
 ├── ui/                  # shadcn/ui components
 └── providers.tsx        # Clerk + Convex + Theme providers
@@ -68,12 +80,13 @@ components/
 
 ```bash
 npm run dev              # Start Next.js + Convex dev servers
+npx next dev --turbopack -p <port>  # Next alone; MUST pass --turbopack: webpack dev breaks pdfjs-dist v5 ("Object.defineProperty called on non-object"), which error-boundaries every chat page
 npx convex dev           # Convex dev server (runs alongside Next.js)
 npx convex deploy        # Deploy Convex to production
 npm run build            # Production build
 npm run lint             # ESLint
 npm run typecheck        # TypeScript strict check
-npm test                 # Vitest unit tests (chat markdown rendering + XSS sanitization)
+npm test                 # Vitest unit tests (chat markdown/XSS, chat errors, model caps, drive sync)
 ```
 
 ## Code Style
@@ -89,26 +102,33 @@ npm test                 # Vitest unit tests (chat markdown rendering + XSS sani
 
 ## Architecture Rules
 
-- Student chat interface requires NO authentication — zero friction
-- Admin routes require Clerk auth + `role: "admin"` in publicMetadata
+- All routes require Clerk auth — students and admins alike must sign in
+- Sign-in is Google SSO only (no email/password) — simplifies the flow and matches NYU SSO
+- Sign-in is restricted to `@nyu.edu` emails. Enforced in `middleware.ts` (revokes the session and redirects to `/sign-in?error=email_domain` if the primary email's domain doesn't match) and should also be configured in Clerk Dashboard → Restrictions → Allowlist as the primary gate
+- Public routes that bypass auth: `/sign-in(.*)`, `/sso-callback(.*)`, `/api/health`
+- Admin routes (`/admin/*`) additionally require `publicMetadata.role === "admin"` (or `"superadmin"`)
 - Streaming uses Vercel AI SDK Route Handlers (`/api/chat`), NOT Server Actions
 - Chat history persistence via Convex, streaming via AI SDK (hybrid pattern)
 - Every chunk stores `courseId` for future multi-course support
 - Every message stores `metadata` (model, promptVersion, tokens, latency)
 - Vector search happens in Convex actions (not queries/mutations)
-- No temperature parameter on claude-sonnet-5 calls (the API rejects non-default sampling params); older models (Haiku 4.5) still use temperature 0
-- Assistant messages render via Streamdown (`components/chat/chat-markdown.tsx`): GFM + KaTeX math + shiki highlighting + mermaid diagrams, sanitized by default (rehype-sanitize + rehype-harden)
+- Temperature 0 for RAG responses, but only on models that accept it. Claude 5-family models (Sonnet 5, Opus 4.7/4.8, Fable 5) reject `temperature` with a 400 ("deprecated for this model"), so every `generateText`/`streamText` call spreads the sampling-params helper instead of a hardcoded `temperature: 0` — it omits the param for those models and keeps `temperature: 0` for older ones (Haiku 4.5, Sonnet 4.6)
+- Assistant messages render via Streamdown (`components/chat/chat-markdown.tsx`): GFM + KaTeX math + shiki highlighting + mermaid diagrams, sanitized by default (rehype-sanitize + rehype-harden); typography rhythm comes from the `.answer-md` block in `app/globals.css`
+- Answer style is enforced twice: the voice/format contract in `lib/rag/prompt.ts` steers the model, and the deterministic sanitizer in `lib/rag/sanitize.ts` guarantees the hard bans on every path (streaming, buffered, cached, review, pre-warm). Its streaming form is chunk-independent - never emit answer text around it.
+- When changing answer style or prompts, bump `PROMPT_VERSION` in `lib/constants.ts`: semanticCache entries are stamped with it and a mismatch reads as a miss, so old-style cached answers retire organically without a cache wipe.
 - All dates stored as Unix timestamps (number), not Date objects
 
 ## Design System
 
 - Primary: NYU Violet `#57068C`
-- Primary light: `#EEE6F3`
-- Accent: Teal `#00B8A2` (citations)
-- Error: Magenta `#FB0F78`
-- Font: Inter (system fallback: sans-serif), 16px min, 1.6 line-height
-- Dark mode support from launch via `prefers-color-scheme`
-- Mobile-first responsive design
+- Primary light: `#EDE9FE`
+- Neutrals are violet-tinted (border `#E5E1EA`, text `#1A1523`/`#6B6478`)
+- Font: DM Sans (mono: DM Mono), 16px base, 1.6 line-height
+- Tokens live in `app/globals.css`; components use tokens/Tailwind palette utilities, never raw hex
+- Dark mode is real: `.dark` token block in `app/globals.css` (violet-tinted dark neutrals), toggle in the TopBar, `color-scheme` set per theme. Semantic tokens flip; the purple shell (`bg-sidebar`, `bg-nyu-violet`) stays violet in both themes. Pair `bg-primary` with `text-primary-foreground` (primary is a light violet in dark). Inline style color maps use CSS `light-dark()`.
+- Chart styling comes only from `components/admin/chart-theme.tsx` (violet categorical ramp + shared axis/tooltip). Numerals render in `foreground`; color is reserved for semantic deltas/status.
+- Mobile-first responsive design; below `lg` navigation is the sheet drawer in the top bar, below `md` sources render as a bottom sheet
+- Mascot: none, by product decision (Jul 2026) after two rejected candidate rounds. "Eggbert" stays in copy only; avatar slots use the flat monogram `components/ui/assistant-badge.tsx`. Do not reintroduce a character graphic without an explicit decision
 
 ## External Docs Lookup — Use Nia First
 
@@ -132,12 +152,16 @@ See `docs/NIA_SOURCES.md` for project-specific sources to index and tracking.
 - UI/UX design spec: `docs/UI_SPEC.md`
 - Deployment & handoff: `docs/DEPLOYMENT.md`
 - Nia sources & lookup workflow: `docs/NIA_SOURCES.md`
+- Continuous Drive folder sync (cron delta polling, atomic chunk swap, mass-deletion rail, drive-managed docs): `docs/DRIVE_SYNC.md`. Pure delta engine + mock live in `lib/drive-sync/` with `npm test` (vitest) coverage; the sync action is `convex/driveSync.ts`. Needs `GOOGLE_SERVICE_ACCOUNT_JSON` on the Convex deployment.
 
 ## Testing & Verification
 
 - After making changes, always run `npm run typecheck && npm run lint`
-- Test RAG pipeline changes end-to-end through the chat UI (`npm run dev`); vector search lives in the `search:vectorSearch` Convex action, which takes a precomputed embedding, so there is no simple CLI query command
+- Test RAG pipeline changes end-to-end through the chat UI (`npm run dev`); `search:testSearch` embeds a query server-side for a quick retrieval spot-check (`npx convex run search:testSearch --args '{"query": "lab deadline", "courseId": "<id>"}'`)
 - Verify Convex schema changes compile: `npx convex dev --once`
+- Retrieval-quality changes are gated by the eval harness: POST `/api/eval/run` with header `x-eval-secret: $EVAL_SECRET` (goldens + runs live in Convex; results at `/admin/eval`). Run before AND after, compare recall/MRR/faithfulness.
+- Headless server-to-server routes (`/api/eval/run`, `/api/prewarm`) authenticate with `EVAL_SECRET`; the Convex crons that call them need `APP_ORIGIN` and `EVAL_SECRET` set on the Convex deployment (`npx convex env`).
+- Latency evidence lives on each assistant message: `metadata.latencyMs` (retrieval→generation→verification) and `metadata.ttftMs` (first streamed token, streaming path only).
 
 ## Maintaining this file
 

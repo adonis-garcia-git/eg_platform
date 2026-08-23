@@ -1,103 +1,507 @@
 "use client";
 
-import { Bot, User } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { AssistantBadge } from "@/components/ui/assistant-badge";
+import {
+  SourceBadge,
+  type SourceBadgeData,
+} from "@/components/ui/source-badge";
+import { FallbackMessage } from "@/components/chat/fallback-message";
 import { ChatMarkdown } from "@/components/chat/chat-markdown";
 import { FeedbackButtons } from "@/components/chat/feedback-buttons";
+import { SourceDrawer } from "@/components/chat/source-drawer";
 import { useChatContext } from "@/components/chat/chat-provider";
 import type { UIMessage } from "ai";
 import type { Id } from "@/convex/_generated/dataModel";
 
-function getTextContent(message: UIMessage): string {
+const FALLBACK_PREFIX = "i wasn't able to find";
+
+interface SourcesPart {
+  type: "data-sources";
+  data: { sources: SourceBadgeData[] };
+}
+
+interface FollowupsPart {
+  type: "data-followups";
+  data: { suggestions: string[] };
+}
+
+interface StatusPart {
+  type: "data-status";
+  data: {
+    stage: "searching" | "generating" | "verifying" | "done";
+    passages?: number;
+    documents?: number;
+  };
+}
+
+function isSourcesPart(part: unknown): part is SourcesPart {
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    (part as { type?: string }).type === "data-sources"
+  );
+}
+
+function isFollowupsPart(part: unknown): part is FollowupsPart {
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    (part as { type?: string }).type === "data-followups"
+  );
+}
+
+function isStatusPart(part: unknown): part is StatusPart {
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    (part as { type?: string }).type === "data-status"
+  );
+}
+
+/** Real pipeline stage shown inside the bubble until the first token lands. */
+function StageIndicator({ status }: { status: StatusPart["data"] }) {
+  const label =
+    status.stage === "generating"
+      ? status.passages
+        ? `Read ${status.passages} passage${status.passages === 1 ? "" : "s"} from ${status.documents} document${status.documents === 1 ? "" : "s"} — writing your answer`
+        : "Writing your answer"
+      : "Searching course materials";
+  return (
+    <span className="inline-flex items-center gap-2 text-[13px] font-medium text-primary">
+      {label}
+      <span className="flex items-center gap-1">
+        {[0, 150, 300].map((delay) => (
+          <span
+            key={delay}
+            className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-primary"
+            style={{ animationDelay: `${delay}ms` }}
+          />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+type DocGroup = {
+  key: string;
+  displayIndex: number;
+  sources: SourceBadgeData[];
+};
+
+/**
+ * Source chips with a crossfade: when the verification pass drops a
+ * document, its chip fades out for ~200ms instead of vanishing while the
+ * survivors renumber. New chips keep the existing fade-in-up mount.
+ * Verification state is never rendered here — every chip looks identical to
+ * a student regardless of whether its citation was verified.
+ */
+function CitationChips({
+  groups,
+  hasIndexed,
+  onOpen,
+}: {
+  groups: DocGroup[];
+  hasIndexed: boolean;
+  onOpen: (source: SourceBadgeData) => void;
+}) {
+  const signature = useMemo(
+    () => groups.map((g) => `${g.key}:${g.displayIndex}`).join("|"),
+    [groups]
+  );
+  const [rendered, setRendered] = useState<{
+    groups: DocGroup[];
+    leaving: Set<string>;
+  }>({ groups, leaving: new Set() });
+  const groupsRef = useRef(groups);
+  groupsRef.current = groups;
+
+  useEffect(() => {
+    const next = groupsRef.current;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setRendered((prev) => {
+      const nextKeys = new Set(next.map((g) => g.key));
+      const gone = prev.groups.filter((g) => !nextKeys.has(g.key));
+      if (gone.length === 0) return { groups: next, leaving: new Set() };
+      timer = setTimeout(() => {
+        if (!cancelled) setRendered({ groups: next, leaving: new Set() });
+      }, 200);
+      return {
+        groups: [...next, ...gone],
+        leaving: new Set(gone.map((g) => g.key)),
+      };
+    });
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [signature]);
+
+  if (rendered.groups.length === 0) return null;
+
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {rendered.groups.map((group) => {
+        const first = group.sources[0];
+        const isLeaving = rendered.leaving.has(group.key);
+        return (
+          <span
+            key={group.key}
+            className={cn(
+              isLeaving
+                ? "pointer-events-none animate-chip-out"
+                : "animate-fade-in-up"
+            )}
+          >
+            <SourceBadge
+              documentId={first.documentId}
+              documentTitle={first.documentTitle}
+              page={group.sources.length === 1 ? first.page : undefined}
+              snippet={first.snippet}
+              driveWebViewLink={first.driveWebViewLink}
+              driveFileId={first.driveFileId}
+              mimeType={first.mimeType}
+              index={hasIndexed ? group.displayIndex : undefined}
+              count={group.sources.length}
+              onClick={() => onOpen(first)}
+            />
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Inline citation marker rendered in place of a [n] token in the answer.
+ * Styling is uniform — a citation's verification state is never shown to a
+ * student (no color change, no symbol), so every marker looks identical.
+ */
+function CitationMarker({
+  index,
+  onClick,
+}: {
+  index: number;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border px-1 align-super text-[10px] font-semibold transition-colors",
+        "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
+      )}
+    >
+      {index}
+    </button>
+  );
+}
+
+function joinTextParts(message: UIMessage): string {
   return message.parts
-    .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
+    .filter(
+      (part): part is Extract<typeof part, { type: "text" }> =>
+        part.type === "text"
+    )
     .map((part) => part.text)
     .join("");
 }
 
-const FOLLOW_UP_REGEX = /\nFOLLOW_UP_SUGGESTIONS:\s*(.+)$/;
+/**
+ * Plain-text form of an answer for the clipboard: strips the inline `[n]`
+ * citation markers (and any space that preceded them) so the copied text
+ * reads cleanly instead of "…as required [1]. Next [2][3]." The markdown
+ * structure (headings, lists) is left intact — it stays human-readable as
+ * plain text, matching how chat assistants copy answers.
+ */
+function toPlainAnswer(text: string): string {
+  return text
+    .replace(/\s*\[\d+\]/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trimEnd();
+}
 
-function parseSuggestions(text: string): {
-  cleanedContent: string;
-  suggestions: string[];
-} {
-  const match = text.match(FOLLOW_UP_REGEX);
-  if (!match) return { cleanedContent: text, suggestions: [] };
+/** Copy-to-clipboard button for an assistant answer, styled to match the
+ *  feedback buttons. Swaps to a check for a brief confirmation. */
+function CopyAnswerButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const cleanedContent = text.replace(FOLLOW_UP_REGEX, "").trimEnd();
-  const suggestions = match[1]
-    .split("|")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
 
-  return { cleanedContent, suggestions };
+  const handleCopy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Couldn't copy to clipboard");
+    }
+  }, [text]);
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      onClick={handleCopy}
+      aria-label={copied ? "Copied" : "Copy answer"}
+      title={copied ? "Copied" : "Copy answer"}
+      className={cn(
+        "text-muted-foreground hover:text-primary",
+        copied && "text-primary"
+      )}
+    >
+      {copied ? (
+        <Check className="h-3.5 w-3.5" />
+      ) : (
+        <Copy className="h-3.5 w-3.5" />
+      )}
+    </Button>
+  );
+}
+
+function isFallback(message: UIMessage, text: string): boolean {
+  if (text.trim().toLowerCase().startsWith(FALLBACK_PREFIX)) return true;
+
+  const metadata = (message as { metadata?: { fallback?: boolean } }).metadata;
+  if (metadata?.fallback === true) return true;
+
+  for (const part of message.parts) {
+    if (
+      part.type === "data-fallback" ||
+      (part.type.startsWith("data-") &&
+        (part as { data?: { fallback?: boolean } }).data?.fallback === true)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 interface ChatMessageProps {
   message: UIMessage;
   onSuggestionClick?: (suggestion: string) => void;
+  isPersisted?: boolean;
+  suggestionsDisabled?: boolean;
 }
 
-export function ChatMessage({ message, onSuggestionClick }: ChatMessageProps) {
-  const content = getTextContent(message);
+export function ChatMessage({
+  message,
+  onSuggestionClick,
+  isPersisted = false,
+  suggestionsDisabled = false,
+}: ChatMessageProps) {
   const { conversationId } = useChatContext();
+  const [openSource, setOpenSource] = useState<SourceBadgeData | null>(null);
 
   if (message.role === "user") {
+    const userText = joinTextParts(message);
     return (
-      <div className="flex justify-end">
-        <div className="flex min-w-0 items-start gap-3 max-w-[70%]">
-          <div className="rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-primary-foreground">
-            <p className="text-sm whitespace-pre-wrap">{content}</p>
-          </div>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
-            <User className="h-4 w-4" />
-          </div>
+      <div className="flex w-full justify-end">
+        <div className="w-fit max-w-[80%] rounded-[12px_12px_4px_12px] bg-primary px-4 py-2.5 text-[15px] leading-relaxed text-primary-foreground">
+          <p className="whitespace-pre-wrap break-words">{userText}</p>
         </div>
       </div>
     );
   }
 
-  // Check if this message has a valid Convex ID (persisted, not streaming).
-  // Streaming ids from the AI SDK don't match Convex's 32-char lowercase
-  // format; passing one to a Convex query throws and trips the error boundary.
-  const isPersistedMessage =
-    conversationId && message.id && /^[a-z0-9]{32}$/.test(message.id);
+  // A message counts as persisted only when its id is in the set of Convex
+  // rows the caller loaded — AI SDK streaming ids can never reach a Convex
+  // query, so FeedbackButtons can't trip the error boundary mid-stream.
+  const text = joinTextParts(message);
+  const isPersistedMessage = conversationId && isPersisted;
+  const fallback = isFallback(message, text);
 
-  const { cleanedContent, suggestions } = parseSuggestions(content);
-
-  return (
-    <div className="flex min-w-0 items-start gap-3 max-w-[80%]">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-        <Bot className="h-4 w-4" />
-      </div>
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="min-w-0 rounded-2xl rounded-tl-sm bg-secondary px-4 py-3">
-          <ChatMarkdown className="[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:text-xs">
-            {cleanedContent}
-          </ChatMarkdown>
-        </div>
-        {suggestions.length > 0 && onSuggestionClick && (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {suggestions.map((suggestion) => (
-              <Button
-                key={suggestion}
-                variant="outline"
-                size="sm"
-                className="h-auto rounded-full px-3 py-1 text-xs"
-                onClick={() => onSuggestionClick(suggestion)}
-              >
-                {suggestion}
-              </Button>
-            ))}
+  if (fallback) {
+    return (
+      <div className="flex flex-col gap-2">
+        <FallbackMessage />
+        {isPersistedMessage && (
+          <div className="pl-[42px]">
+            <FeedbackButtons
+              messageId={message.id as Id<"messages">}
+              conversationId={conversationId}
+            />
           </div>
         )}
-        {isPersistedMessage && (
-          <FeedbackButtons
-            messageId={message.id as Id<"messages">}
-            conversationId={conversationId}
-          />
-        )}
       </div>
+    );
+  }
+
+  const rawSources: SourceBadgeData[] = message.parts.flatMap((part) =>
+    isSourcesPart(part) ? part.data.sources : []
+  );
+  // Numbered (verified) sources keep their order and are not deduped; legacy
+  // unnumbered sources still dedupe by document.
+  const hasIndexed = rawSources.some((s) => s.index !== undefined);
+  let sources: SourceBadgeData[];
+  if (hasIndexed) {
+    sources = [...rawSources].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  } else {
+    const seen = new Set<string>();
+    sources = rawSources.filter((s) => {
+      const key = s.documentId ?? s.documentTitle;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  const sourceByIndex = new Map<number, SourceBadgeData>();
+  for (const s of sources) {
+    if (s.index !== undefined) sourceByIndex.set(s.index, s);
+  }
+
+  // One user-facing numbering: sources group per document (in order of
+  // first citation) and each document gets one contiguous display number.
+  // Chunk-level [n] markers keep their original number only inside the
+  // #cite- href (so a click still opens the exact cited passage) while the
+  // visible marker shows the document's display number — after the
+  // verification pass drops unverified citations, the numbering the student
+  // sees stays gapless and matches the chips below.
+  const docGroups: DocGroup[] = [];
+  const groupByKey = new Map<string, DocGroup>();
+  const displayIndexByOriginal = new Map<number, number>();
+  for (const s of sources) {
+    const key = s.documentId ?? s.documentTitle;
+    let group = groupByKey.get(key);
+    if (!group) {
+      group = {
+        key,
+        displayIndex: docGroups.length + 1,
+        sources: [],
+      };
+      docGroups.push(group);
+      groupByKey.set(key, group);
+    }
+    group.sources.push(s);
+    if (s.index !== undefined) {
+      displayIndexByOriginal.set(s.index, group.displayIndex);
+    }
+  }
+
+  // Turn [n] markers into links the markdown renderer hands to
+  // CitationMarker. Markers with no surviving source are dropped (not left
+  // as dead "[4]" text), and adjacent markers that resolve to the same
+  // document collapse into one.
+  const renderedText = text
+    .replace(/\[(\d+)\]/g, (m, n: string) => {
+      const display = displayIndexByOriginal.get(Number(n));
+      return display !== undefined ? `[${display}](#cite-${n})` : "";
+    })
+    .replace(/(\[(\d+)\]\(#cite-\d+\))(?:\s*\[\2\]\(#cite-\d+\))+/g, "$1");
+
+  // Live pipeline stage — drives the in-bubble indicator before the first
+  // token arrives (replaces the fake rotating thinking phrases).
+  const statusPart = message.parts.find(isStatusPart) as
+    | StatusPart
+    | undefined;
+  const liveStage =
+    statusPart && statusPart.data.stage !== "done"
+      ? statusPart.data
+      : undefined;
+
+  const suggestions: string[] = message.parts.flatMap((part) =>
+    isFollowupsPart(part) ? part.data.suggestions : []
+  );
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-start gap-2.5">
+        <AssistantBadge size={32} />
+        <div className="min-w-0 flex-1 rounded-[4px_12px_12px_12px] border border-border bg-card px-[18px] py-3.5 text-[15px] leading-relaxed">
+          {!text && liveStage && <StageIndicator status={liveStage} />}
+
+          <div className="answer-md">
+            <ChatMarkdown
+              components={{
+                // Wide tables scroll inside the bubble instead of
+                // stretching it.
+                table: ({ children }) => (
+                  <div className="answer-md-scroll">
+                    <table>{children}</table>
+                  </div>
+                ),
+                a: ({ href, children }) => {
+                  if (typeof href === "string" && href.startsWith("#cite-")) {
+                    const originalIdx = Number(href.slice(6));
+                    const src = sourceByIndex.get(originalIdx);
+                    const display =
+                      displayIndexByOriginal.get(originalIdx) ?? originalIdx;
+                    return (
+                      <CitationMarker
+                        index={display}
+                        onClick={() => src && setOpenSource(src)}
+                      />
+                    );
+                  }
+                  return (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary underline"
+                    >
+                      {children}
+                    </a>
+                  );
+                },
+              }}
+            >
+              {renderedText}
+            </ChatMarkdown>
+          </div>
+
+          <CitationChips
+            groups={docGroups}
+            hasIndexed={hasIndexed}
+            onOpen={setOpenSource}
+          />
+        </div>
+      </div>
+
+      {suggestions.length > 0 && onSuggestionClick && (
+        <div className="flex flex-wrap gap-2 pl-[42px]">
+          {suggestions.map((suggestion) => (
+            <Button
+              key={suggestion}
+              variant="outline"
+              size="sm"
+              disabled={suggestionsDisabled}
+              className="h-auto rounded-full border-primary/25 bg-primary/5 px-3 py-1 text-xs text-accent-foreground hover:border-primary hover:bg-primary/10 hover:text-primary disabled:pointer-events-none disabled:opacity-50"
+              onClick={() => onSuggestionClick(suggestion)}
+            >
+              {suggestion}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {text && (
+        <div className="flex items-start gap-1 pl-[42px]">
+          <CopyAnswerButton text={toPlainAnswer(text)} />
+          {isPersistedMessage && (
+            <FeedbackButtons
+              messageId={message.id as Id<"messages">}
+              conversationId={conversationId}
+            />
+          )}
+        </div>
+      )}
+
+      <SourceDrawer
+        source={openSource}
+        open={openSource !== null}
+        onOpenChange={(v) => {
+          if (!v) setOpenSource(null);
+        }}
+      />
     </div>
   );
 }

@@ -25,7 +25,7 @@ interface DateRangePickerProps {
 export function DateRangePicker({ value, onChange }: DateRangePickerProps) {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as RangePreset)}>
-      <SelectTrigger size="sm" className="w-[120px]">
+      <SelectTrigger size="sm" className="w-[140px]">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

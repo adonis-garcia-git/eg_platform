@@ -4,22 +4,22 @@ import { useMemo } from "react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  CHART_COLORS,
+  ChartTooltipFrame,
+} from "@/components/admin/chart-theme";
 
 interface TopicDistributionChartProps {
   data: Array<{ name: string; value: number }> | undefined;
 }
 
-const COLORS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-  "#94a3b8",
-  "#64748b",
-  "#475569",
-  "#334155",
-];
+// Violet ramp first; overflow categories reuse the ramp at reduced opacity
+// instead of drifting into off-palette grays.
+function sliceStyle(index: number): { fill: string; opacity: number } {
+  const fill = CHART_COLORS[index % CHART_COLORS.length];
+  const cycle = Math.floor(index / CHART_COLORS.length);
+  return { fill, opacity: cycle === 0 ? 1 : 0.55 };
+}
 
 function CustomTooltip({
   active,
@@ -32,10 +32,10 @@ function CustomTooltip({
 
   const entry = payload[0];
   return (
-    <div className="bg-popover text-popover-foreground rounded-md border px-3 py-2 text-sm shadow-md">
+    <ChartTooltipFrame>
       <p className="font-medium">{entry.payload.name}</p>
       <p className="text-muted-foreground">{entry.value} queries</p>
-    </div>
+    </ChartTooltipFrame>
   );
 }
 
@@ -113,28 +113,35 @@ export function TopicDistributionChart({ data }: TopicDistributionChartProps) {
               paddingAngle={2}
               dataKey="value"
             >
-              {data.map((_, index) => (
-                <Cell
-                  key={index}
-                  fill={COLORS[index % COLORS.length]}
-                  stroke="none"
-                />
-              ))}
+              {data.map((_, index) => {
+                const s = sliceStyle(index);
+                return (
+                  <Cell
+                    key={index}
+                    fill={s.fill}
+                    fillOpacity={s.opacity}
+                    stroke="none"
+                  />
+                );
+              })}
               <CenterLabel total={total} />
             </Pie>
             <Tooltip content={<CustomTooltip />} />
           </PieChart>
         </ResponsiveContainer>
         <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2">
-          {data.map((item, index) => (
-            <div key={item.name} className="flex items-center gap-1.5 text-sm">
-              <span
-                className="size-2.5 rounded-full"
-                style={{ backgroundColor: COLORS[index % COLORS.length] }}
-              />
-              <span className="text-muted-foreground">{item.name}</span>
-            </div>
-          ))}
+          {data.map((item, index) => {
+            const s = sliceStyle(index);
+            return (
+              <div key={item.name} className="flex items-center gap-1.5 text-sm">
+                <span
+                  className="size-2.5 rounded-full"
+                  style={{ backgroundColor: s.fill, opacity: s.opacity }}
+                />
+                <span className="text-muted-foreground">{item.name}</span>
+              </div>
+            );
+          })}
         </div>
       </CardContent>
     </Card>

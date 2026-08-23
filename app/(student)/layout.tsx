@@ -15,7 +15,7 @@ function UnauthorizedToast() {
   useEffect(() => {
     if (searchParams.get("unauthorized") === "true") {
       toast.error(
-        "Admin access required. Set your role in Clerk Dashboard → Users → Public metadata."
+        "The admin area is restricted to course staff. If you think you should have access, contact your instructor."
       );
       router.replace("/", { scroll: false });
     }

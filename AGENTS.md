@@ -64,6 +64,7 @@ npx convex deploy        # Deploy Convex to production
 npm run build            # Production build
 npm run lint             # ESLint
 npm run typecheck        # TypeScript strict check
+npm test                 # Node built-in test runner over tests/*.test.ts (no framework dep)
 ```
 
 ## Code Style
@@ -89,7 +90,8 @@ npm run typecheck        # TypeScript strict check
 - Every chunk stores `courseId` for future multi-course support
 - Every message stores `metadata` (model, promptVersion, tokens, latency)
 - Vector search happens in Convex actions (not queries/mutations)
-- Temperature 0 for all RAG responses
+- Temperature 0 for all RAG responses on models that still accept it - newer Anthropic models (Sonnet 5, Opus 4.7+, Opus 5, Fable) reject sampling params with a 400, so generateText/streamText calls must spread `samplingParams(modelId)` from `lib/model-caps.ts` instead of hardcoding `temperature`
+- `/api/chat` error bodies are student-facing: always `{ error: "<friendly copy>" }` - the client renders that string verbatim in the chat error banner (`lib/chat-errors.ts`); never leak internal error messages into it
 - All dates stored as Unix timestamps (number), not Date objects
 - Answer style is enforced twice: the voice/format contract in `lib/rag/prompt.ts` steers the model, and the deterministic sanitizer in `lib/rag/sanitize.ts` guarantees the hard bans on every path (streaming, buffered, cached, review, pre-warm). Its streaming form is chunk-independent - never emit answer text around it.
 - When changing answer style or prompts, bump `PROMPT_VERSION` in `lib/constants.ts`: semanticCache entries are stamped with it and a mismatch reads as a miss, so old-style cached answers retire organically without a cache wipe.

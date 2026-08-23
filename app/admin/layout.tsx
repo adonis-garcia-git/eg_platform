@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { Loader2, Rocket } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +11,26 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PurpleSidebar } from "@/components/layout/purple-sidebar";
 import { TopBar } from "@/components/layout/top-bar";
 import { ErrorBoundary } from "@/components/error-boundary";
+
+// The middleware bounces non-superadmins off superadmin-only pages (e.g.
+// /admin/settings) to /admin/dashboard?unauthorized=true. Explain the
+// redirect instead of leaving the admin on the dashboard wondering why
+// their click went nowhere.
+function UnauthorizedToast() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (searchParams.get("unauthorized") === "true") {
+      toast.error(
+        "That page is restricted to superadmins. You've been redirected to the dashboard."
+      );
+      router.replace("/admin/dashboard", { scroll: false });
+    }
+  }, [searchParams, router]);
+
+  return null;
+}
 
 function InitializePlatformGate() {
   const ensureDefaultCourse = useMutation(api.courses.ensureDefaultCourse);
@@ -76,6 +97,9 @@ export default function AdminLayout({
 
   return (
     <div className="flex h-screen overflow-hidden">
+      <Suspense fallback={null}>
+        <UnauthorizedToast />
+      </Suspense>
       <PurpleSidebar mode="admin" />
       <main id="main-content" className="flex flex-1 flex-col overflow-hidden">
         <TopBar />
